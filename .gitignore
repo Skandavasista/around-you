@@ -1,0 +1,74 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+
+# FVM Version Cache
+.fvm/
+
+# Android signing — NEVER commit these.
+# Losing the upload keystore or leaking its password means you cannot ship an
+# update under this app's identity without asking Google to reset it.
+android/key.properties
+*.jks
+*.keystore
+!android/app/debug.keystore
+
+# Environment files — the API base URL and the Google Maps key.
+# pubspec lists .env.dev / .env.prod as assets, so a fresh clone will NOT build
+# until someone copies these in by hand. That is deliberate: the Maps key is
+# billable and must not sit in a repository.
+.env
+.env.*
+!.env.example
+
+# Firebase configuration — project ids, sender ids and client API keys.
+# A fresh clone will NOT build without these: main.dart imports
+# firebase_options.dart, and the com.google.gms.google-services Gradle plugin
+# fails the Android build when google-services.json is missing. Copy all three
+# in by hand, or regenerate them with `flutterfire configure`.
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+macos/Runner/GoogleService-Info.plist
+lib/firebase_options.dart

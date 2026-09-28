@@ -1,0 +1,9 @@
+# Copy to android/key.properties and fill in. That file is git-ignored.
+#
+# storeFile is resolved relative to the android/app directory, so a keystore
+# saved at android/app/upload-keystore.jks is just "upload-keystore.jks".
+# Better still, keep it OUTSIDE the repo and use an absolute path.
+storePassword=
+keyPassword=
+keyAlias=upload
+storeFile=/absolute/path/to/around-you-upload.jks

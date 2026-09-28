@@ -1,0 +1,363 @@
+import 'package:around_you/constants/image_path.dart';
+import 'package:around_you/core/api_client/api_client.dart';
+import 'package:around_you/pages/chat/domain/chat_cubit.dart';
+import 'package:around_you/pages/chat/domain/chat_state.dart';
+import 'package:around_you/pages/chat/model/chat_guard_model.dart';
+import 'package:around_you/responsive/app_screen_util.dart';
+import 'package:around_you/router/app_routes.dart';
+import 'package:around_you/shared/extensions/common_extentions.dart';
+import 'package:around_you/style/constants/app_colors.dart';
+import 'package:around_you/style/constants/custom_text_style.dart';
+import 'package:around_you/utils/image_loader.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_chat_core/flutter_chat_core.dart';
+import 'package:flutter_chat_ui/flutter_chat_ui.dart';
+
+class ChatDetailsScreenParms {
+  final String chatId;
+  final String otherUserId;
+  final String otherUserName;
+  final String otherUserPhoto;
+  ChatDetailsScreenParms({
+    required this.chatId,
+    required this.otherUserId,
+    required this.otherUserName,
+    required this.otherUserPhoto,
+  });
+}
+
+class ChatDetailScreen extends StatefulWidget {
+  final ChatDetailsScreenParms parms;
+  const ChatDetailScreen({super.key, required this.parms});
+
+  @override
+  State<ChatDetailScreen> createState() => _ChatDetailScreenState();
+}
+
+class _ChatDetailScreenState extends State<ChatDetailScreen>
+    with WidgetsBindingObserver {
+  final _chatController = InMemoryChatController();
+
+  late final ChatCubit chatCubit;
+
+  @override
+  void initState() {
+    super.initState();
+    chatCubit = context.read<ChatCubit>();
+    // Set current user online
+    chatCubit.setCurrentUserOnline();
+
+    // Listen to other user's online status
+    chatCubit.listenToUserOnlineStatus(widget.parms.otherUserId);
+    chatCubit.listenToMessages(widget.parms.chatId);
+    // S13/S14: the thread can outlive a block or a deleted account, so ask on
+    // entry rather than trusting that it was openable when it was created.
+    chatCubit.loadActiveChatGuard(widget.parms.otherUserId);
+  }
+
+  /// The verdict for THIS thread. activeChatGuard is shared state, so a
+  /// verdict left over from another peer must not be applied here.
+  ChatGuardResult? _guardFor(ChatState state) {
+    final guard = state.activeChatGuard;
+    if (guard == null) return null;
+    return guard.otherEntityId == widget.parms.otherUserId ? guard : null;
+  }
+
+  @override
+  void dispose() {
+    _chatController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    chatCubit.setCurrentUserOffline();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    // Handle app lifecycle changes
+    switch (state) {
+      case AppLifecycleState.resumed:
+        chatCubit.setCurrentUserOnline();
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        chatCubit.setCurrentUserOffline();
+        break;
+      default:
+        chatCubit.setCurrentUserOffline();
+        break;
+    }
+  }
+
+  String _getOnlineStatusText(bool isOnline, DateTime? lastSeen) {
+    if (isOnline) {
+      return 'Online';
+    } else if (lastSeen != null) {
+      final now = DateTime.now();
+      final difference = now.difference(lastSeen);
+
+      if (difference.inMinutes < 1) {
+        return 'Last seen just now';
+      } else if (difference.inHours < 1) {
+        return 'Last seen ${difference.inMinutes}m ago';
+      } else if (difference.inDays < 1) {
+        return 'Last seen ${difference.inHours}h ago';
+      } else {
+        return 'Last seen ${difference.inDays}d ago';
+      }
+    }
+    return 'Offline';
+  }
+
+  void _updateChatController(List<Message> messages) {
+    // setMessages, not a loop of insertMessage.
+    //
+    // insertMessage only skips a message it already holds by VALUE equality,
+    // and throws on a duplicate id otherwise. A message therefore had to be
+    // byte-identical to be skipped — which stops being true the moment a
+    // just-sent message's server timestamp resolves and its createdAt changes.
+    // Replacing the list handles new, changed and removed messages alike.
+    final next = messages.reversed.toList();
+
+    // Skip when nothing actually changed. The listener also fires on pure
+    // metadata changes — a local write landing on the server — and replacing
+    // the list with an identical one makes the animated list rebuild for no
+    // reason, which is what made a just-sent bubble flicker.
+    final current = _chatController.messages;
+    if (current.length == next.length) {
+      var unchanged = true;
+      for (var i = 0; i < next.length; i++) {
+        if (current[i] != next[i]) {
+          unchanged = false;
+          break;
+        }
+      }
+      if (unchanged) return;
+    }
+
+    _chatController.setMessages(next);
+  }
+
+  Widget _barredNotice(ChatGuardResult guard, bool isDark) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      child: Container(
+        width: double.infinity,
+        color: isDark ? AppColors.neutral02 : AppColors.neutral08,
+        padding: EdgeInsets.symmetric(
+          horizontal: 16.widthMultiplier,
+          vertical: 14.heightMultiplier,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Text(
+            guard.denialMessage,
+            textAlign: TextAlign.center,
+            style: CustomTextStyle.body3R(color: AppColors.neutral05),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDarkMode;
+    return Scaffold(
+      backgroundColor: isDark ? Colors.black : AppColors.neutral09,
+      appBar: AppBar(
+        titleSpacing: 0,
+        backgroundColor: isDark ? Colors.black : AppColors.neutral09,
+        scrolledUnderElevation: 0,
+
+        title: BlocBuilder<ChatCubit, ChatState>(
+          builder: (context, state) {
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadiusGeometry.circular(
+                    100.radiusMultiplier,
+                  ),
+                  child:
+                      (widget.parms.otherUserPhoto.contains('http'))
+                          ? ImageLoader.cachedNetworkImage(
+                            widget.parms.otherUserPhoto,
+                            width: 44.widthMultiplier,
+                            height: 44.heightMultiplier,
+                            fit: BoxFit.fill,
+                          )
+                          : ImageLoader.asset(
+                            ImagePath.sampleChat,
+                            width: 44.widthMultiplier,
+                            height: 44.heightMultiplier,
+                            fit: BoxFit.fill,
+                          ),
+                ),
+                16.toHorizontalSizedBox,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.parms.otherUserName,
+                      style: CustomTextStyle.body1B(),
+                    ),
+                    if (_guardFor(state)?.allowed ?? true)
+                      Row(
+                        children: [
+                          Text(
+                            _getOnlineStatusText(
+                              state.otherUserOnline,
+                              state.otherUserLastSeen,
+                            ),
+                            style: CustomTextStyle.body4R(
+                              color: AppColors.neutral05,
+                            ),
+                          ),
+                          4.toHorizontalSizedBox,
+                          Container(
+                            padding: EdgeInsets.all(2.widthMultiplier),
+                            decoration: BoxDecoration(
+                              color: AppColors.semantic02,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        elevation: 0,
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(1),
+          child: Container(
+            color: AppColors.neutral07,
+            height: 0.5.heightMultiplier,
+          ),
+        ),
+      ),
+
+      body: BlocConsumer<ChatCubit, ChatState>(
+        listener: (context, state) {
+          // Update chat controller when messages change
+          if (state.messagesLoading == ApiStatus.success) {
+            _updateChatController(state.messages);
+          }
+        },
+        builder: (context, state) {
+          if (state.messagesLoading == ApiStatus.loading) {
+            return Center(
+              child: CircularProgressIndicator(color: AppColors.primary01),
+            );
+          }
+
+          final guard = _guardFor(state);
+          final barred = guard != null && !guard.allowed;
+
+          return Chat(
+            backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
+            chatController: _chatController,
+            currentUserId: state.currentUserId,
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.neutral01 : AppColors.neutral09,
+            ),
+            timeFormat: DateFormat('hh:mm a'),
+            // History stays readable when barred; only the composer is
+            // replaced, so the notice sits where the input would be.
+            builders:
+                barred
+                    ? Builders(
+                      composerBuilder:
+                          (context) => _barredNotice(guard, isDark),
+                    )
+                    : null,
+            onMessageSend: (text) {
+              chatCubit.sendMessage(
+                chatId: widget.parms.chatId,
+                text: text,
+                otherUserId: widget.parms.otherUserId,
+              );
+            },
+            resolveUser: (String userId) async {
+              if (userId == state.currentUserId) {
+                return User(id: userId, name: 'You');
+              } else {
+                return User(
+                  id: userId,
+                  name: widget.parms.otherUserName,
+                  imageSource:
+                      widget.parms.otherUserPhoto.isNotEmpty
+                          ? widget.parms.otherUserPhoto
+                          : null,
+                );
+              }
+            },
+            theme: CustomChatTheme.theme,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class CustomChatTheme {
+  static ChatTheme get theme {
+    final isDark = navigatorKey.currentContext!.isDarkMode;
+    return ChatTheme(
+      typography: ChatTypography(
+        bodyLarge: CustomTextStyle.body2B(color: AppColors.neutral06),
+        bodyMedium: CustomTextStyle.body2M(),
+        bodySmall: CustomTextStyle.body3R(),
+        labelLarge: CustomTextStyle.body3R(),
+        labelMedium: CustomTextStyle.body2B(),
+        labelSmall: CustomTextStyle.body3R(
+          color: AppColors.neutral06,
+        ), //for time
+      ),
+      colors: ChatColors(
+        primary: Color(0XFFD0ECE8),
+        onPrimary: AppColors.neutral02,
+
+        surface:
+            isDark
+                ? AppColors.neutral01
+                : AppColors.neutral09, // chat background
+
+        surfaceContainer:
+            isDark
+                ? AppColors.neutral01
+                : AppColors.neutral09, // received bubble
+
+        surfaceContainerHigh:
+            isDark
+                ? AppColors.neutral02
+                : AppColors.neutral06, // 🔥 TEXT FIELD (dark)
+        surfaceContainerLow:
+            isDark
+                ? AppColors.neutral01
+                : AppColors.neutral09, // 🔥 INPUT BAR BG (dark)
+
+        onSurface:
+            isDark
+                ? AppColors.neutral07
+                : AppColors.neutral02, // hint + cursor color
+      ),
+      shape: BorderRadius.only(
+        topLeft: Radius.circular(18.radiusMultiplier),
+        topRight: Radius.circular(18.radiusMultiplier),
+        bottomLeft: Radius.circular(18.radiusMultiplier),
+        bottomRight: Radius.circular(
+          3.radiusMultiplier,
+        ), // Small corner for WhatsApp tail effect
+      ),
+    );
+  }
+}
