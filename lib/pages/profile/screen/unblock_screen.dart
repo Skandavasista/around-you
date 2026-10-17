@@ -65,35 +65,41 @@ class _UnblockScreenState extends State<UnblockScreen> {
           ),
         ),
       ),
-      body: BlocBuilder<ProfileCubit, ProfileState>(
-        builder: (context, state) {
-          if (state.blockedApiStatus.isLoading) {
-            return Center(child: GradientCircularProgressIndicator());
-          }
-          if (state.listOfUnBlockUser.isEmpty) {
-            return Padding(
-              padding: EdgeInsets.symmetric(vertical: 250.heightMultiplier),
-              child: Center(
-                child: EmptyDataWidget(title: "No Blocked User Found"),
-              ),
-            );
-          }
-          return Column(
-            children: [
-              ...List.generate(
-                state.listOfUnBlockUser.length,
-                (index) => UnblockCard(
-                  profilePhoto:
-                      state.listOfUnBlockUser[index].userProfile ?? "",
-                  fullName: state.listOfUnBlockUser[index].fullName ?? "",
-                  userName: state.listOfUnBlockUser[index].userName ?? "",
-                  id: state.listOfUnBlockUser[index].id ?? "",
-                  userType: state.listOfUnBlockUser[index].entityType ?? '',
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ProfileCubit, ProfileState>(
+          builder: (context, state) {
+            if (state.blockedApiStatus.isLoading) {
+              return Center(child: GradientCircularProgressIndicator());
+            }
+            if (state.listOfUnBlockUser.isEmpty) {
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: 250.heightMultiplier),
+                child: Center(
+                  child: EmptyDataWidget(title: "No Blocked User Found"),
                 ),
-              ),
-            ],
-          );
-        },
+              );
+            }
+            return Column(
+              children: [
+                ...List.generate(
+                  state.listOfUnBlockUser.length,
+                  (index) => UnblockCard(
+                    profilePhoto:
+                        state.listOfUnBlockUser[index].userProfile ?? "",
+                    fullName: state.listOfUnBlockUser[index].fullName ?? "",
+                    userName: state.listOfUnBlockUser[index].userName ?? "",
+                    id: state.listOfUnBlockUser[index].id ?? "",
+                    userType: state.listOfUnBlockUser[index].entityType ?? '',
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

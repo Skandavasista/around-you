@@ -1185,7 +1185,16 @@ class ProfileCubit extends Cubit<ProfileState> {
       final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
 
       if (pickedFile != null) {
-        emit(state.copyWith(selectedProfilePicPath: pickedFile.path));
+        // Clear the previous verdict as the new image is staged, so the flag
+        // describes THIS picture and nothing else. Without it a rejected photo
+        // would keep the save button disabled even after the user chose a
+        // clean one, and the check below would be racing a stale `true`.
+        emit(
+          state.copyWith(
+            selectedProfilePicPath: pickedFile.path,
+            containAdultContent: false,
+          ),
+        );
         if (isUserPost ?? false) {
           createPost();
         }
@@ -1448,6 +1457,24 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void updateProfile() async {
+    // Refuse outright, not just via the disabled button: the button is a UI
+    // affordance and this is a moderation control. The flag is re-set by the
+    // check that runs after every new upload, so choosing a clean photo
+    // clears it rather than locking the account out.
+    if (state.profilePhotoScanPending) {
+      // Still uploading or scanning. Saving now would attach the previous
+      // photo URL and skip the check entirely.
+      AppSnackBar.show(text: 'Please wait while your photo is checked.');
+      return;
+    }
+    if (state.containAdultContent) {
+      AdultContentPop.show(
+        context: navigatorKey.currentContext!,
+        isCaption: false,
+        isComment: false,
+      );
+      return;
+    }
     emit(state.copyWith(updateProfile: ApiStatus.loading));
     try {
       await profileRepository.updateUserDetails(
@@ -1678,6 +1705,24 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void updateBloggerProfile() async {
+    // Refuse outright, not just via the disabled button: the button is a UI
+    // affordance and this is a moderation control. The flag is re-set by the
+    // check that runs after every new upload, so choosing a clean photo
+    // clears it rather than locking the account out.
+    if (state.profilePhotoScanPending) {
+      // Still uploading or scanning. Saving now would attach the previous
+      // photo URL and skip the check entirely.
+      AppSnackBar.show(text: 'Please wait while your photo is checked.');
+      return;
+    }
+    if (state.containAdultContent) {
+      AdultContentPop.show(
+        context: navigatorKey.currentContext!,
+        isCaption: false,
+        isComment: false,
+      );
+      return;
+    }
     emit(state.copyWith(updateProfile: ApiStatus.loading));
     try {
       await profileRepository.updateBloggerDetails(
@@ -1830,6 +1875,24 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void updateOrganizationProfile() async {
+    // Refuse outright, not just via the disabled button: the button is a UI
+    // affordance and this is a moderation control. The flag is re-set by the
+    // check that runs after every new upload, so choosing a clean photo
+    // clears it rather than locking the account out.
+    if (state.profilePhotoScanPending) {
+      // Still uploading or scanning. Saving now would attach the previous
+      // photo URL and skip the check entirely.
+      AppSnackBar.show(text: 'Please wait while your photo is checked.');
+      return;
+    }
+    if (state.containAdultContent) {
+      AdultContentPop.show(
+        context: navigatorKey.currentContext!,
+        isCaption: false,
+        isComment: false,
+      );
+      return;
+    }
     // This path had no validation whatsoever — it went straight to the API,
     // so an organization could save an empty or part-typed phone number.
     final phoneError = Validators.phoneNumber(

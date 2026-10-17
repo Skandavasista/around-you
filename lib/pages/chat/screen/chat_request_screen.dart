@@ -46,54 +46,60 @@ class _ChatRequestScreenState extends State<ChatRequestScreen> {
           ),
         ),
       ),
-      body: BlocBuilder<ChatCubit, ChatState>(
-        builder: (context, state) {
-          if (state.requests.isEmpty) {
-            return Padding(
-              padding: EdgeInsets.symmetric(vertical: 150.heightMultiplier),
-              child: Center(
-                child: EmptyDataWidget(title: "No Pending Request found"),
-              ),
-            );
-          }
-          return ListView.builder(
-            shrinkWrap: true,
-            physics: NeverScrollableScrollPhysics(),
-            itemCount: state.requests.length,
-            itemBuilder: (context, index) {
-              return GestureDetector(
-                onTap: () {
-                  AppRoutes.appRouter.push(
-                    Routes.chatDetailsScreen,
-                    extra: ChatDetailsScreenParms(
-                      chatId: state.requests[index]['chatId'],
-                      otherUserId: state.requests[index]['otherUserId'],
-                      otherUserName: state.requests[index]['otherUserName'],
-                      otherUserPhoto: state.requests[index]['otherUserPhoto'],
-                    ),
-                  );
-                },
-                child: ChatCard(
-                  lastMessage: state.requests[index]['lastMessage'],
-                  lastTime:
-                      (state.requests[index]['lastTimestamp'] as Timestamp)
-                          .toDate()
-                          .toHHMM,
-                  lastDate:
-                      (state.requests[index]['lastTimestamp'] as Timestamp)
-                          .toDate()
-                          .toDDMMM,
-
-                  userName: state.requests[index]['otherUserName'],
-                  image: state.requests[index]['otherUserPhoto'],
-                  unReadCount: state.requests[index]['unreadCount'],
-                  chatId: state.requests[index]['chatId'],
-                  userId: state.requests[index]['otherUserId'],
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ChatCubit, ChatState>(
+          builder: (context, state) {
+            if (state.requests.isEmpty) {
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: 150.heightMultiplier),
+                child: Center(
+                  child: EmptyDataWidget(title: "No Pending Request found"),
                 ),
               );
-            },
-          );
-        },
+            }
+            return ListView.builder(
+              shrinkWrap: true,
+              physics: NeverScrollableScrollPhysics(),
+              itemCount: state.requests.length,
+              itemBuilder: (context, index) {
+                return GestureDetector(
+                  onTap: () {
+                    AppRoutes.appRouter.push(
+                      Routes.chatDetailsScreen,
+                      extra: ChatDetailsScreenParms(
+                        chatId: state.requests[index]['chatId'],
+                        otherUserId: state.requests[index]['otherUserId'],
+                        otherUserName: state.requests[index]['otherUserName'],
+                        otherUserPhoto: state.requests[index]['otherUserPhoto'],
+                      ),
+                    );
+                  },
+                  child: ChatCard(
+                    lastMessage: state.requests[index]['lastMessage'],
+                    lastTime:
+                        (state.requests[index]['lastTimestamp'] as Timestamp)
+                            .toDate()
+                            .toHHMM,
+                    lastDate:
+                        (state.requests[index]['lastTimestamp'] as Timestamp)
+                            .toDate()
+                            .toDDMMM,
+
+                    userName: state.requests[index]['otherUserName'],
+                    image: state.requests[index]['otherUserPhoto'],
+                    unReadCount: state.requests[index]['unreadCount'],
+                    chatId: state.requests[index]['chatId'],
+                    userId: state.requests[index]['otherUserId'],
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

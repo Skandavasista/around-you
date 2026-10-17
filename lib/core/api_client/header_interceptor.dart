@@ -174,10 +174,11 @@ class AuthInterceptor extends QueuedInterceptor {
     }
 
     try {
-      // 🔥 Force refresh Firebase ID token
-      final newToken = await FirebaseAuth.instance.currentUser?.getIdToken(
-        true,
-      );
+      // 🔥 Force refresh Firebase ID token. Bounded for the same reason as
+      // _createHeader: an unbounded refresh here leaves the retry hanging.
+      final newToken = await FirebaseAuth.instance.currentUser
+          ?.getIdToken(true)
+          .timeout(const Duration(seconds: 8), onTimeout: () => null);
 
       if (newToken != null) {
         await SecureStorage.instance.write(AppStrings.accessToken, newToken);
@@ -202,11 +203,29 @@ class AuthInterceptor extends QueuedInterceptor {
   ) async {
     final firebaseUser = FirebaseAuth.instance.currentUser;
 
-    // 🔥 Always request a fresh Firebase token
-    final token = await firebaseUser?.getIdToken(true);
+    // 🔥 Always request a fresh Firebase token.
+    //
+    // Bounded: this is a network round trip that runs before EVERY request and
+    // sits outside Dio's own timeouts, so when it stalls the request never
+    // leaves - the app just appears frozen. On timeout or failure we fall back
+    // to the stored token, which is normally still valid, rather than sending
+    // the request with no Authorization header at all (that would 401 and be
+    // retried, refreshing again).
+    String? token;
+    if (firebaseUser != null) {
+      try {
+        token = await firebaseUser
+            .getIdToken(true)
+            .timeout(const Duration(seconds: 8), onTimeout: () => null);
+      } catch (_) {
+        token = null;
+      }
+    }
 
     if (token != null) {
       await SecureStorage.instance.write(AppStrings.accessToken, token);
+    } else {
+      token = await SecureStorage.instance.read(AppStrings.accessToken);
     }
 
     final updatedHeader = {

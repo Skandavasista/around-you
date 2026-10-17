@@ -702,27 +702,35 @@ class _AroundYouChatWebViewScreenState extends State<AroundYouChatWebViewScreen>
             ),
           ),
         ),
-        body: Stack(
-          children: [
-            WebViewWidget(controller: _controller),
-            if (_isLoading)
-              Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(color: AppColors.primary01),
-                    16.toVerticalSizedBox,
-                    Text(
-                      'Loading...',
-                      style: CustomTextStyle.body2R(
-                        color:
-                            isDark ? AppColors.neutral05 : AppColors.neutral04,
+        body: SafeArea(
+          // Bottom inset only: keeps anything pinned to the bottom - a Continue
+          // button, an input bar, a sign-in link - clear of the system navigation
+          // bar. top is false because the top inset is already handled.
+          top: false,
+          child: Stack(
+            children: [
+              WebViewWidget(controller: _controller),
+              if (_isLoading)
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(color: AppColors.primary01),
+                      16.toVerticalSizedBox,
+                      Text(
+                        'Loading...',
+                        style: CustomTextStyle.body2R(
+                          color:
+                              isDark
+                                  ? AppColors.neutral05
+                                  : AppColors.neutral04,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

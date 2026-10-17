@@ -15,6 +15,7 @@ import 'package:around_you/constants/image_path.dart';
 import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
 import 'package:around_you/utils/image_loader.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -27,6 +28,35 @@ class PostCommentScreen extends StatefulWidget {
 }
 
 class _PostCommentScreenState extends State<PostCommentScreen> {
+  /// Opens the Community Guidelines from the notice above the composer.
+  ///
+  /// Held as a field and disposed below: a recognizer created inside build
+  /// would leak one per rebuild.
+  late final TapGestureRecognizer _guidelinesRecognizer =
+      TapGestureRecognizer()
+        ..onTap =
+            () => AppRoutes.appRouter.push(Routes.communityGuidelines);
+
+  /// Follow state for the post being viewed, once the user changes it here.
+  ///
+  /// This screen renders [PostCommentScreen.postCommentParms] — a route
+  /// argument, not cubit state — so the emit inside HomeCubit.followUser
+  /// updates the feed list and postById but can never reach this widget. Null
+  /// means untouched, so the value that arrived with the post is used.
+  bool? _isFollowedOverride;
+
+  void _setFollowed(bool isFollow) {
+    setState(() => _isFollowedOverride = isFollow);
+    // fromPostByIdScreen: false so the cubit also updates every copy of this
+    // author's posts in the feed by userId, keeping the two views in step.
+    context.read<HomeCubit>().followUser(
+      bloggerId: widget.postCommentParms.userId ?? '',
+      isFollow: isFollow,
+      index: 0,
+      fromPostByIdScreen: false,
+    );
+  }
+
   late final HomeCubit homeCubit;
 
   /// Owned by the screen so it survives rebuilds.
@@ -40,6 +70,7 @@ class _PostCommentScreenState extends State<PostCommentScreen> {
 
   @override
   void dispose() {
+    _guidelinesRecognizer.dispose();
     _composerFocusNode.dispose();
     super.dispose();
   }
@@ -76,254 +107,273 @@ class _PostCommentScreenState extends State<PostCommentScreen> {
       backgroundColor: isDark ? AppColors.neutral10 : AppColors.neutral09,
       // Tapping outside the composer dismisses the keyboard instead of
       // leaving it up. Translucent so taps still reach the post and comments.
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-        child: BlocBuilder<HomeCubit, HomeState>(
-          builder: (context, state) {
-            return Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        CommonPostWidget(
-                          commonPostWidgetDetails: widget.postCommentParms,
-                          hideOption: true,
-                          onUpvote: () {
-                            homeCubit.onPostUpvoted(
-                              (widget.postCommentParms.upVoteCount ?? 0) + 1,
-                              true,
-                            );
-                            if (widget.postCommentParms.isOrganizationPost ??
-                                false) {
-                              homeCubit.upVotedOrgsPost(
-                                widget.postCommentParms.postId ?? '',
-                                false,
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+          child: BlocBuilder<HomeCubit, HomeState>(
+            builder: (context, state) {
+              return Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          CommonPostWidget(
+                            commonPostWidgetDetails:
+                                _isFollowedOverride == null
+                                    ? widget.postCommentParms
+                                    : widget.postCommentParms.copyWith(
+                                      isFollowed: _isFollowedOverride,
+                                    ),
+                            hideOption: true,
+                            // Both were missing. CommonPostWidget still drew the
+                            // button and called them with `?.call()`, so tapping
+                            // Follow here did nothing at all.
+                            onFollow: () => _setFollowed(true),
+                            onUnFollow: () => _setFollowed(false),
+                            onUpvote: () {
+                              homeCubit.onPostUpvoted(
+                                (widget.postCommentParms.upVoteCount ?? 0) + 1,
+                                true,
                               );
-                            }
-                            if (widget.postCommentParms.isUserPost ?? false) {
-                              homeCubit.onLiked(
-                                state.userPostModel?.indexWhere(
-                                      (post) =>
-                                          post.postId ==
-                                          widget.postCommentParms.postId,
-                                    ) ??
-                                    0,
-                                widget.postCommentParms.postId ?? '',
-                                widget.postCommentParms.isUserUpVoted ?? false,
-                              );
-                              homeCubit.upVotedUserPost(
-                                widget.postCommentParms.postId ?? '',
-                                !(widget.postCommentParms.isUserPost ?? false),
-                              );
-                            }
-                            if (widget.postCommentParms.isBloggerPost ??
-                                false) {
-                              homeCubit.upVotedBlogsPost(
-                                widget.postCommentParms.postId ?? '',
-                                false,
-                              );
-                              homeCubit.onLiked(
-                                state.userPostModel?.indexWhere(
-                                      (post) =>
-                                          post.postId ==
-                                          widget.postCommentParms.postId,
-                                    ) ??
-                                    0,
-                                widget.postCommentParms.postId ?? '',
-                                widget.postCommentParms.isUserUpVoted ?? false,
-                              );
-                            }
-                          },
-                        ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16.widthMultiplier,
+                              if (widget.postCommentParms.isOrganizationPost ??
+                                  false) {
+                                homeCubit.upVotedOrgsPost(
+                                  widget.postCommentParms.postId ?? '',
+                                  false,
+                                );
+                              }
+                              if (widget.postCommentParms.isUserPost ?? false) {
+                                homeCubit.onLiked(
+                                  state.userPostModel?.indexWhere(
+                                        (post) =>
+                                            post.postId ==
+                                            widget.postCommentParms.postId,
+                                      ) ??
+                                      0,
+                                  widget.postCommentParms.postId ?? '',
+                                  widget.postCommentParms.isUserUpVoted ?? false,
+                                );
+                                homeCubit.upVotedUserPost(
+                                  widget.postCommentParms.postId ?? '',
+                                  !(widget.postCommentParms.isUserPost ?? false),
+                                );
+                              }
+                              if (widget.postCommentParms.isBloggerPost ??
+                                  false) {
+                                homeCubit.upVotedBlogsPost(
+                                  widget.postCommentParms.postId ?? '',
+                                  false,
+                                );
+                                homeCubit.onLiked(
+                                  state.userPostModel?.indexWhere(
+                                        (post) =>
+                                            post.postId ==
+                                            widget.postCommentParms.postId,
+                                      ) ??
+                                      0,
+                                  widget.postCommentParms.postId ?? '',
+                                  widget.postCommentParms.isUserUpVoted ?? false,
+                                );
+                              }
+                            },
                           ),
-                          child: RichText(
-                            text: TextSpan(
-                              text:
-                                  "Remember to keep comments respectful and to follow our ",
-                              style: CustomTextStyle.body2B(
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16.widthMultiplier,
+                            ),
+                            child: RichText(
+                              text: TextSpan(
+                                text:
+                                    "Remember to keep comments respectful and to follow our ",
+                                style: CustomTextStyle.body2B(
+                                  color:
+                                      isDark
+                                          ? AppColors.neutral09
+                                          : AppColors.neutral10,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: "Community Guidelines",
+                                    // Was styled as a link but had no
+                                    // recognizer, so tapping it did nothing.
+                                    recognizer: _guidelinesRecognizer,
+                                    style: CustomTextStyle.body2B(
+                                      color: AppColors.lightBg,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          8.toVerticalSizedBox,
+                          // Padding(
+                          //   padding: EdgeInsets.symmetric(
+                          //     horizontal: 16.widthMultiplier,
+                          //     vertical: 8.widthMultiplier,
+                          //   ),
+                          //   child: Row(
+                          //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          //     children: [
+                          //       Text(
+                          //         "Enable Anonymous Comment",
+                          //         style: CustomTextStyle.body2B(
+                          //           color: AppColors.primary01,
+                          //         ),
+                          //       ),
+                          //       Transform.scale(
+                          //         scale: 1,
+                          //         child: Switch(
+                          //           value: state.isVisible,
+                          //           onChanged: (value) {
+                          //             homeCubit.onVisibilityChanged(value);
+                          //           },
+                          //           activeColor: AppColors.neutral09,
+                          //           activeTrackColor: AppColors.primary01,
+                          //         ),
+                          //       ),
+                          //     ],
+                          //   ),a
+                          // ),
+                          ...state.postComment.map(
+                            (comment) => commentWidget(
+                              isUserPost: comment.entityType == 'user',
+                              isOrganizationPost:
+                                  comment.entityType == 'organization',
+                              isBloggerPost: comment.entityType == 'blogger',
+                              orgIsVerified: comment.orgIsVerified,
+                              blogIsVerified: comment.blogIsVerified,
+                              isDark: isDark || isTravelMode,
+                              name:
+                                  (widget.postCommentParms.isOrganizationPost ??
+                                          false)
+                                      ? (comment.entityName ?? '')
+                                      : comment.entityFullname ?? '',
+                              comment: comment.commentText ?? '',
+                              commentId: comment.commentId ?? '',
+                              dateTime:
+                                  comment.datetime?.toLocal().timeAgo() ?? '',
+                              replies: comment.replies,
+                              imagePath: comment.profilePic ?? '',
+                              userId: comment.userId ?? comment.entityId ?? '',
+                              commentUserId:
+                                  comment.userId ?? comment.entityId ?? '',
+                              postId: widget.postCommentParms.postId ?? '',
+                              entityType: comment.entityType ?? '',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Container(
+                    margin: EdgeInsets.symmetric(vertical: 12.heightMultiplier),
+                    padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.neutral01 : AppColors.neutral09,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.neutral06),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: state.commentController,
+                            focusNode: _composerFocusNode,
+                            onChanged: (value) {
+                              homeCubit.showSendButton();
+                            },
+                            decoration: InputDecoration(
+                              hintText: state.commentHint,
+
+                              hintStyle: CustomTextStyle.body1B(
                                 color:
                                     isDark
                                         ? AppColors.neutral09
-                                        : AppColors.neutral10,
+                                        : AppColors.neutral01,
                               ),
-                              children: [
-                                TextSpan(
-                                  text: "Community Guidelines",
-                                  style: CustomTextStyle.body2B(
-                                    color: AppColors.lightBg,
-                                  ),
-                                ),
-                              ],
+                              border: InputBorder.none,
                             ),
                           ),
                         ),
-                        8.toVerticalSizedBox,
-                        // Padding(
-                        //   padding: EdgeInsets.symmetric(
-                        //     horizontal: 16.widthMultiplier,
-                        //     vertical: 8.widthMultiplier,
-                        //   ),
-                        //   child: Row(
-                        //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        //     children: [
-                        //       Text(
-                        //         "Enable Anonymous Comment",
-                        //         style: CustomTextStyle.body2B(
-                        //           color: AppColors.primary01,
-                        //         ),
-                        //       ),
-                        //       Transform.scale(
-                        //         scale: 1,
-                        //         child: Switch(
-                        //           value: state.isVisible,
-                        //           onChanged: (value) {
-                        //             homeCubit.onVisibilityChanged(value);
-                        //           },
-                        //           activeColor: AppColors.neutral09,
-                        //           activeTrackColor: AppColors.primary01,
-                        //         ),
-                        //       ),
-                        //     ],
-                        //   ),a
-                        // ),
-                        ...state.postComment.map(
-                          (comment) => commentWidget(
-                            isUserPost: comment.entityType == 'user',
-                            isOrganizationPost:
-                                comment.entityType == 'organization',
-                            isBloggerPost: comment.entityType == 'blogger',
-                            orgIsVerified: comment.orgIsVerified,
-                            blogIsVerified: comment.blogIsVerified,
-                            isDark: isDark || isTravelMode,
-                            name:
-                                (widget.postCommentParms.isOrganizationPost ??
-                                        false)
-                                    ? (comment.entityName ?? '')
-                                    : comment.entityFullname ?? '',
-                            comment: comment.commentText ?? '',
-                            commentId: comment.commentId ?? '',
-                            dateTime:
-                                comment.datetime?.toLocal().timeAgo() ?? '',
-                            replies: comment.replies,
-                            imagePath: comment.profilePic ?? '',
-                            userId: comment.userId ?? comment.entityId ?? '',
-                            commentUserId:
-                                comment.userId ?? comment.entityId ?? '',
-                            postId: widget.postCommentParms.postId ?? '',
-                            entityType: comment.entityType ?? '',
+                        // Visible only while replying: the only way back
+                        // to a normal comment without sending this one.
+                        if (state.commentId.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Cancel reply',
+                            onPressed: homeCubit.cancelReply,
+                            icon: Icon(
+                              Icons.close,
+                              size: 20,
+                              color: AppColors.neutral05,
+                            ),
                           ),
-                        ),
+                        if (state.showSendButton)
+                          IconButton(
+                            // Disabled while a send is in flight so a double tap
+                            // can't post the comment twice. The cubit guards this
+                            // too; this is what makes the button look inert.
+                            onPressed:
+                                state.postCommentApiStatus == ApiStatus.loading
+                                    ? null
+                                    : () {
+                                      if (widget.postCommentParms.isUserPost ??
+                                          false) {
+                                        homeCubit.postComment(
+                                          postId:
+                                              widget.postCommentParms.postId ??
+                                              "",
+                                          isBlogger:
+                                              widget.postCommentParms.userType ==
+                                              'blogger',
+                                          isOrg:
+                                              widget.postCommentParms.userType ==
+                                              'organization',
+                                          isUser:
+                                              widget.postCommentParms.userType ==
+                                              'user',
+                                        );
+                                      } else if (widget
+                                              .postCommentParms
+                                              .isOrganizationPost ??
+                                          false) {
+                                        homeCubit.postOrgsComment(
+                                          postId:
+                                              widget.postCommentParms.postId ??
+                                              "",
+                                        );
+                                      } else if (widget
+                                              .postCommentParms
+                                              .isBloggerPost ??
+                                          false) {
+                                        homeCubit.postBloggerComment(
+                                          postId:
+                                              widget.postCommentParms.postId ??
+                                              "",
+                                        );
+                                      }
+                                    },
+                            icon:
+                                state.postCommentApiStatus == ApiStatus.loading
+                                    ? const GradientCircularProgressIndicator()
+                                    : Icon(
+                                      Icons.send,
+                                      color: Colors.grey.shade700,
+                                    ),
+                          ),
                       ],
                     ),
                   ),
-                ),
-                Container(
-                  margin: EdgeInsets.symmetric(vertical: 12.heightMultiplier),
-                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.neutral01 : AppColors.neutral09,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.neutral06),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: state.commentController,
-                          focusNode: _composerFocusNode,
-                          onChanged: (value) {
-                            homeCubit.showSendButton();
-                          },
-                          decoration: InputDecoration(
-                            hintText: state.commentHint,
-
-                            hintStyle: CustomTextStyle.body1B(
-                              color:
-                                  isDark
-                                      ? AppColors.neutral09
-                                      : AppColors.neutral01,
-                            ),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                      // Visible only while replying: the only way back
-                      // to a normal comment without sending this one.
-                      if (state.commentId.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Cancel reply',
-                          onPressed: homeCubit.cancelReply,
-                          icon: Icon(
-                            Icons.close,
-                            size: 20,
-                            color: AppColors.neutral05,
-                          ),
-                        ),
-                      if (state.showSendButton)
-                        IconButton(
-                          // Disabled while a send is in flight so a double tap
-                          // can't post the comment twice. The cubit guards this
-                          // too; this is what makes the button look inert.
-                          onPressed:
-                              state.postCommentApiStatus == ApiStatus.loading
-                                  ? null
-                                  : () {
-                                    if (widget.postCommentParms.isUserPost ??
-                                        false) {
-                                      homeCubit.postComment(
-                                        postId:
-                                            widget.postCommentParms.postId ??
-                                            "",
-                                        isBlogger:
-                                            widget.postCommentParms.userType ==
-                                            'blogger',
-                                        isOrg:
-                                            widget.postCommentParms.userType ==
-                                            'organization',
-                                        isUser:
-                                            widget.postCommentParms.userType ==
-                                            'user',
-                                      );
-                                    } else if (widget
-                                            .postCommentParms
-                                            .isOrganizationPost ??
-                                        false) {
-                                      homeCubit.postOrgsComment(
-                                        postId:
-                                            widget.postCommentParms.postId ??
-                                            "",
-                                      );
-                                    } else if (widget
-                                            .postCommentParms
-                                            .isBloggerPost ??
-                                        false) {
-                                      homeCubit.postBloggerComment(
-                                        postId:
-                                            widget.postCommentParms.postId ??
-                                            "",
-                                      );
-                                    }
-                                  },
-                          icon:
-                              state.postCommentApiStatus == ApiStatus.loading
-                                  ? const GradientCircularProgressIndicator()
-                                  : Icon(
-                                    Icons.send,
-                                    color: Colors.grey.shade700,
-                                  ),
-                        ),
-                    ],
-                  ),
-                ),
-                30.toVerticalSizedBox,
-              ],
-            );
-          },
+                  30.toVerticalSizedBox,
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

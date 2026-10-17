@@ -131,6 +131,21 @@ class _BottomNavigationBarsState extends State<BottomNavigationBars>
           bottomNavigationBar: StyleProvider(
             style: MyConvexTextStyle(),
             child: ConvexAppBar(
+              // Keyed on the selected tab so the highlight follows a
+              // programmatic change — opening Around You AI from the Explore
+              // card, for instance.
+              //
+              // ConvexAppBar keeps its own _currentIndex, and its
+              // didUpdateWidget only reacts to `controller` or `count`
+              // changing, never to a new initialActiveIndex. Without this key
+              // the right page opens while the bar still highlights the old
+              // tab. Changing the key rebuilds the bar so initialActiveIndex
+              // is read again.
+              //
+              // Cheap with this style: fixedCircle pins the convex shape to
+              // the centre item (isFixed() uses count ~/ 2), so there is no
+              // travelling indicator animation to lose.
+              key: ValueKey('nav-${_pages.length}-$safeIndex'),
               backgroundColor: isDark ? Colors.black : AppColors.neutral09,
               color: const Color.fromARGB(255, 0, 0, 0),
               activeColor: isDark ? AppColors.neutral01 : AppColors.neutral09,

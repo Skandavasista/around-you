@@ -243,14 +243,24 @@ class _CustomAppBarState extends State<CustomAppBar> {
                             onTap: () {
                               AppRoutes.appRouter.push(Routes.explore);
                             },
-                            child: ImageLoader.assetSvg(
-                              ImagePath.search,
-                              color:
-                                  isDark
-                                      ? AppColors.neutral09
-                                      : AppColors.neutral01,
-                              width: 16.widthMultiplier,
-                              height: 16.heightMultiplier,
+                            // Same 8px inset the notification icon already
+                            // carries, so both occupy a 32px box and their
+                            // centres sit an equal distance apart. Deliberately
+                            // the identical literal rather than a multiplier —
+                            // matching the neighbour is what keeps the spacing
+                            // even. It also gives search a proper tap target
+                            // instead of a bare 16px glyph.
+                            child: Padding(
+                              padding: const EdgeInsets.all(8.0),
+                              child: ImageLoader.assetSvg(
+                                ImagePath.search,
+                                color:
+                                    isDark
+                                        ? AppColors.neutral09
+                                        : AppColors.neutral01,
+                                width: 16.widthMultiplier,
+                                height: 16.heightMultiplier,
+                              ),
                             ),
                           ),
                         if (widget.traveModeHasNotification ?? false)
@@ -290,7 +300,10 @@ class _CustomAppBarState extends State<CustomAppBar> {
                               ],
                             ),
                           ),
-                        8.toHorizontalSizedBox,
+                        // No loose spacer here: search and notification each
+                        // carry their own 8px inset, so this extra 8 only
+                        // applied to the profile side and made that gap twice
+                        // the other one.
                         BlocBuilder<HomeCubit, HomeState>(
                           builder: (context, state) {
                             if (state

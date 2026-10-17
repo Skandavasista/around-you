@@ -1234,10 +1234,43 @@ class HomeCubit extends Cubit<HomeState> {
     bool lodeMore = false,
     required bool isUserProfileNeedToCall,
   }) async {
+    // Claim the loading state BEFORE the first await, not after.
+    //
+    // Every tab in the bottom navigation renders the same userPostModel out of
+    // an IndexedStack, so switching tab swaps which page is visible while the
+    // previous tab's posts are still in state. The SecureStorage read below
+    // yields to the event loop, so a frame used to be painted in that gap —
+    // new page visible, old posts still listed, status still `success` from
+    // the previous load — which is the flash of the previous tab's posts.
+    // Emitting first makes that gap unrenderable: the first frame after a
+    // switch already says loading, so the shimmer shows instead.
+    //
+    // Guarded on !lodeMore because the feed paginates through this same method
+    // (home_screen's scroll listener). Clearing unconditionally would wipe the
+    // feed every time the user reached the bottom.
+    if (!lodeMore) {
+      emit(
+        state.copyWith(
+          getPostApiStatus: ApiStatus.loading,
+          userPostModel: [],
+          currentPage: 0,
+          nextCursor: '',
+        ),
+      );
+    }
     final travelMode = await SecureStorage.instance.readBool(
       AppStrings.travelMode,
     );
-    emit(state.copyWith(isTraveledMode: travelMode, distanceRange: 15));
+    // Deliberately does NOT reset distanceRange. It used to pass
+    // `distanceRange: 15` here, which threw away the user's chosen radius on
+    // every call — and this runs on feed pagination, after creating a post,
+    // after editing a profile, and ~20 other places. Worse than a slider
+    // snapping back: the reset landed before the fetches below, so the next
+    // page was actually requested at 15 km while the user had asked for 20,
+    // quietly dropping posts between the two. The initial 15 comes from
+    // HomeState.init(); onTraveledModeOn still clears it on purpose when
+    // travel mode is toggled.
+    emit(state.copyWith(isTraveledMode: travelMode));
     Future.delayed(Duration(seconds: 2));
     if (state.userType == UserType.user) {
       emit(state.copyWith(userType: UserType.user));
@@ -2784,7 +2817,13 @@ class HomeCubit extends Cubit<HomeState> {
     emit(state.copyWith(userPostModel: []));
   }
 
-  void deletePost({required String postId, required int index}) async {
+  /// Deletes a post and drops it from the feed.
+  ///
+  /// Removal is by [postId], not by list position. The position is captured
+  /// when the row is built, but the list can change during the network call
+  /// below — a page appending, a refresh replacing it — after which the old
+  /// index points at a different post and the wrong one disappears.
+  void deletePost({required String postId}) async {
     // Guard: ignore taps while a delete is already in flight.
     if (state.deletingPostId != null) return;
     emit(state.copyWith(deletingPostId: postId));
@@ -2798,10 +2837,10 @@ class HomeCubit extends Cubit<HomeState> {
                 ? ApiRoute.deleteBlogsPost
                 : ApiRoute.deleteOrgsPost,
       );
-      List<CommonPostWidgetDetails> updatedPosts = List.of(
-        state.userPostModel ?? [],
-      );
-      updatedPosts.removeAt(index);
+      final updatedPosts =
+          List<CommonPostWidgetDetails>.of(
+            state.userPostModel ?? [],
+          )..removeWhere((post) => post.postId == postId);
 
       emit(
         state.copyWith(

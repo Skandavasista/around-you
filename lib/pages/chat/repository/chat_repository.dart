@@ -42,6 +42,36 @@ class ChatRepository {
     }
   }
 
+  /// Picks the block endpoint matching this account's own role.
+  ///
+  /// Same three-way split as [_route], against the block_user family. All
+  /// three take the same body; the backend reads the blocker from the token.
+  Future<String> _blockRoute() async {
+    final role = await SecureStorage.instance.read(AppStrings.userType);
+    switch (role) {
+      case 'blogger':
+        return ApiRoute.blockBlogUser;
+      case 'organization':
+        return ApiRoute.blockOrgsUser;
+      default:
+        return ApiRoute.blockUser;
+    }
+  }
+
+  /// Blocks [otherEntityId] on behalf of the signed-in account.
+  ///
+  /// Unlike [checkChatAllowed] this fails CLOSED: it rethrows so the caller can
+  /// tell the user it did not work. Blocking is a safety action, and silently
+  /// swallowing a failure would leave someone believing they are protected
+  /// when they are not.
+  Future<void> blockUser(String otherEntityId) async {
+    if (otherEntityId.isEmpty) {
+      throw ArgumentError('blockUser needs an entity id');
+    }
+    final route = await _blockRoute();
+    await dio.post(route, body: {"blocked_user_id": otherEntityId});
+  }
+
   /// Asks whether chat is permitted with each of [otherEntityIds], returning a
   /// result per id keyed by that id.
   ///

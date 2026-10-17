@@ -78,6 +78,34 @@ class ChatCubit extends Cubit<ChatState> {
     return results[otherUserId] ?? ChatGuardResult.unchecked(otherUserId);
   }
 
+  /// Blocks the other party in a thread, then re-reads the guard so the open
+  /// screen swaps its composer for the blocked notice.
+  ///
+  /// Returns true when the block went through. The cached verdict for that
+  /// peer is dropped first, so the refresh cannot be answered from the stale
+  /// "allowed" entry written moments earlier when the thread was opened.
+  ///
+  /// The guard refresh is best-effort: if it fails the block has still
+  /// happened server-side, so returning false here would be a lie. The caller
+  /// leaves the thread either way and the inbox re-checks on its next pass.
+  Future<bool> blockUser(String otherUserId) async {
+    if (otherUserId.isEmpty) return false;
+    try {
+      await chatRepository.blockUser(otherUserId);
+    } catch (e) {
+      print('blockUser failed: $e');
+      return false;
+    }
+    _guardCache.remove(otherUserId);
+    _guardCachedAt.remove(otherUserId);
+    try {
+      await loadActiveChatGuard(otherUserId);
+    } catch (e) {
+      print('blockUser: guard refresh failed: $e');
+    }
+    return true;
+  }
+
   /// Refreshes the verdict for the thread being opened and publishes it so the
   /// detail screen can swap the composer for a notice.
   Future<ChatGuardResult> loadActiveChatGuard(String otherUserId) async {

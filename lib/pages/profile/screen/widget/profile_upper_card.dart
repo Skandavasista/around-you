@@ -179,7 +179,11 @@ class ProfileUpperCard extends StatelessWidget {
         return Padding(
           padding: EdgeInsets.all(16.widthMultiplier),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            // Centre, not start. The avatar is 70px tall while the text and
+            // counters beside it are shorter, so top-aligning left a block of
+            // dead space under them and made the three parts read as separate
+            // stacked things rather than one row.
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Column(
                 children: [
@@ -201,7 +205,9 @@ class ProfileUpperCard extends StatelessWidget {
 
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      // Counters sit level with the name instead of pinned to
+                      // the top of it.
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
                           child: Column(
@@ -359,7 +365,6 @@ class ProfileUpperCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    12.toVerticalSizedBox,
                   ],
                 ),
               ),

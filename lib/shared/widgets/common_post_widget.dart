@@ -1584,7 +1584,11 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                             //   (file) => MediaPreview(url: file.path!, isLocal: true),
                             // ),
                           ],
-                          height: 370,
+                          // Carousel viewport height — this is what the media
+                          // actually gets on screen; the MediaPreview heights
+                          // above are constrained by it. Raised from 370 to
+                          // give posts a little more room.
+                          height: 400,
                           carouselController:
                               carousel_slider_controller.CarouselSliderController(),
                           autoPlay: false,
@@ -1886,7 +1890,8 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
         sharePost(
           caption: widget.commonPostWidgetDetails?.caption ?? '',
           mediaUrl: widget.commonPostWidgetDetails?.midea?.firstOrNull ?? '',
-          appLink: 'applink come once we got from the playstore',
+          appLink:
+              'https://play.google.com/store/apps/details?id=com.arounds.you',
         );
       },
       child: Padding(

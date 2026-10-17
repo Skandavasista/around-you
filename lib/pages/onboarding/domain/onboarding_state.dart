@@ -12,6 +12,7 @@ enum NameAvailability { idle, checking, available, taken, error }
 
 class OnboardingState extends Equatable {
   final ApiStatus googleLoginApiStatus;
+  final ApiStatus appleLoginApiStatus;
   final NameAvailability nameAvailability;
   final int whatBringIndex;
   final FieldState<TextEditingController> nameController;
@@ -41,6 +42,22 @@ class OnboardingState extends Equatable {
   final FieldState<String> designationType;
   final ApiStatus additionalInfoApiStatus;
   final bool containAdultContent;
+
+  /// True while a newly picked profile photo is still being uploaded or
+  /// scanned for adult content.
+  ///
+  /// Submit buttons stay locked for this whole window. Gating only on
+  /// [containAdultContent] was not enough: that flag is false until the scan
+  /// answers, so anyone tapping Continue quickly got past an unscanned photo.
+  /// It also covers the upload itself — pressing Continue mid-upload saved the
+  /// previous URL, which is why a perfectly normal photo change appeared not
+  /// to take effect.
+  ///
+  /// A computed getter, not a field, so copyWith/props/the constructor are
+  /// untouched. Both statuses always settle on success or failed, so this can
+  /// never latch on.
+  bool get profilePhotoScanPending =>
+      createPostApiStatus.isLoading || adultContentApiStatus.isLoading;
   final List<String> suggestion;
   final FieldState<TextEditingController> orgPlaceController;
   final LatLng? orgSelectedLocation;
@@ -48,6 +65,7 @@ class OnboardingState extends Equatable {
   final bool manualOrgGeocodeLoading;
   OnboardingState({
     required this.googleLoginApiStatus,
+    required this.appleLoginApiStatus,
     this.nameAvailability = NameAvailability.idle,
     required this.whatBringIndex,
     required this.dobController,
@@ -85,6 +103,7 @@ class OnboardingState extends Equatable {
   factory OnboardingState.init() {
     return OnboardingState(
       googleLoginApiStatus: ApiStatus.int,
+      appleLoginApiStatus: ApiStatus.int,
       nameAvailability: NameAvailability.idle,
       whatBringIndex: -1,
       nameController: FieldState.initial(value: TextEditingController()),
@@ -124,6 +143,7 @@ class OnboardingState extends Equatable {
   }
   OnboardingState copyWith({
     ApiStatus? googleLoginApiStatus,
+    ApiStatus? appleLoginApiStatus,
     NameAvailability? nameAvailability,
     int? whatBringIndex,
     FieldState<TextEditingController>? nameController,
@@ -161,6 +181,7 @@ class OnboardingState extends Equatable {
   }) {
     return OnboardingState(
       googleLoginApiStatus: googleLoginApiStatus ?? this.googleLoginApiStatus,
+      appleLoginApiStatus: appleLoginApiStatus ?? this.appleLoginApiStatus,
       nameAvailability: nameAvailability ?? this.nameAvailability,
       whatBringIndex: whatBringIndex ?? this.whatBringIndex,
       nameController: nameController ?? this.nameController,
@@ -213,6 +234,7 @@ class OnboardingState extends Equatable {
   @override
   List<Object?> get props => [
     googleLoginApiStatus,
+    appleLoginApiStatus,
     nameAvailability,
     whatBringIndex,
     usernameController,

@@ -70,6 +70,22 @@ class ProfileState extends Equatable {
   final ApiStatus adultContentApiStatus;
   final ApiStatus createPostApiStatus;
   final bool containAdultContent;
+
+  /// True while a newly picked profile photo is still being uploaded or
+  /// scanned for adult content.
+  ///
+  /// Submit buttons stay locked for this whole window. Gating only on
+  /// [containAdultContent] was not enough: that flag is false until the scan
+  /// answers, so anyone tapping Continue quickly got past an unscanned photo.
+  /// It also covers the upload itself — pressing Continue mid-upload saved the
+  /// previous URL, which is why a perfectly normal photo change appeared not
+  /// to take effect.
+  ///
+  /// A computed getter, not a field, so copyWith/props/the constructor are
+  /// untouched. Both statuses always settle on success or failed, so this can
+  /// never latch on.
+  bool get profilePhotoScanPending =>
+      createPostApiStatus.isLoading || adultContentApiStatus.isLoading;
   final ApiStatus updateProfile;
   final ApiStatus privacyPolicy;
   final ApiStatus termAndCondition;

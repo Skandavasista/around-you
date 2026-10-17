@@ -105,36 +105,78 @@ class _NotificationScreenState extends State<NotificationScreen>
           title: Text("Notifications", style: CustomTextStyle.body1B()),
         ),
 
-        body: BlocConsumer<HomeCubit, HomeState>(
-          // Re-pull data when the user toggles travel mode while on this screen.
-          listenWhen:
-              (prev, curr) => prev.isTraveledMode != curr.isTraveledMode,
-          listener: (context, state) => _refresh(),
-          builder: (context, state) {
-            final isTravel = state.isTraveledMode;
+        body: SafeArea(
+          // Bottom inset only: keeps anything pinned to the bottom - a Continue
+          // button, an input bar, a sign-in link - clear of the system navigation
+          // bar. top is false because the top inset is already handled.
+          top: false,
+          child: BlocConsumer<HomeCubit, HomeState>(
+            // Re-pull data when the user toggles travel mode while on this screen.
+            listenWhen:
+                (prev, curr) => prev.isTraveledMode != curr.isTraveledMode,
+            listener: (context, state) => _refresh(),
+            builder: (context, state) {
+              final isTravel = state.isTraveledMode;
 
-            if (state.notificationApiStatus.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            if (state.nearByBloggerPopUpModel.isEmpty) {
-              final notifications = state.notifications;
-
-              if (notifications.isEmpty && state.travelNotification.isEmpty) {
-                return Padding(
-                  padding: EdgeInsets.symmetric(vertical: 200.widthMultiplier),
-                  child: Center(
-                    child: EmptyDataWidget(
-                      title: "Sorry no new notifications at the moment",
-                    ),
-                  ),
-                );
+              if (state.notificationApiStatus.isLoading) {
+                return const Center(child: CircularProgressIndicator());
               }
-              if (isTravel) {
+
+              if (state.nearByBloggerPopUpModel.isEmpty) {
+                final notifications = state.notifications;
+
+                if (notifications.isEmpty && state.travelNotification.isEmpty) {
+                  return Padding(
+                    padding: EdgeInsets.symmetric(vertical: 200.widthMultiplier),
+                    child: Center(
+                      child: EmptyDataWidget(
+                        title: "Sorry no new notifications at the moment",
+                      ),
+                    ),
+                  );
+                }
+                if (isTravel) {
+                  return ListView.builder(
+                    itemCount: state.travelNotification.length,
+                    itemBuilder: (_, index) {
+                      final n = state.travelNotification[index];
+
+                      return GestureDetector(
+                        onTap: () {
+                          AppRoutes.appRouter.push(
+                            Routes.postById,
+                            extra: n.postId,
+                          );
+                        },
+                        child: NotificationCard(
+                          time: '',
+                          isTravel: isTravel,
+                          title: n.type,
+                          selected: true, // unread → highlight
+                          subTittle: n.message,
+                          iconPath: getIconPath(''),
+                        ),
+                      );
+                    },
+                  );
+                }
+
                 return ListView.builder(
-                  itemCount: state.travelNotification.length,
+                  controller: _scrollController,
+                  itemCount:
+                      notifications.length +
+                      (state.hasMoreNotifications ? 1 : 0),
                   itemBuilder: (_, index) {
-                    final n = state.travelNotification[index];
+                    // Footer loader shown while the next page is being fetched.
+                    if (index >= notifications.length) {
+                      return Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: 16.widthMultiplier,
+                        ),
+                        child: const Center(child: CircularProgressIndicator()),
+                      );
+                    }
+                    final n = notifications[index];
 
                     return GestureDetector(
                       onTap: () {
@@ -142,60 +184,24 @@ class _NotificationScreenState extends State<NotificationScreen>
                           Routes.postById,
                           extra: n.postId,
                         );
+                        context.read<HomeCubit>().markNotificationAsRead(n.id);
                       },
                       child: NotificationCard(
-                        time: '',
                         isTravel: isTravel,
-                        title: n.type,
-                        selected: true, // unread → highlight
-                        subTittle: n.message,
-                        iconPath: getIconPath(''),
+                        time: TimeOfDay.fromDateTime(n.timestamp).format(context),
+                        title: n.title,
+                        selected: !n.read, // unread → highlight
+                        subTittle: n.body,
+                        iconPath: getIconPath(n.notificationType),
                       ),
                     );
                   },
                 );
               }
 
-              return ListView.builder(
-                controller: _scrollController,
-                itemCount:
-                    notifications.length +
-                    (state.hasMoreNotifications ? 1 : 0),
-                itemBuilder: (_, index) {
-                  // Footer loader shown while the next page is being fetched.
-                  if (index >= notifications.length) {
-                    return Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: 16.widthMultiplier,
-                      ),
-                      child: const Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  final n = notifications[index];
-
-                  return GestureDetector(
-                    onTap: () {
-                      AppRoutes.appRouter.push(
-                        Routes.postById,
-                        extra: n.postId,
-                      );
-                      context.read<HomeCubit>().markNotificationAsRead(n.id);
-                    },
-                    child: NotificationCard(
-                      isTravel: isTravel,
-                      time: TimeOfDay.fromDateTime(n.timestamp).format(context),
-                      title: n.title,
-                      selected: !n.read, // unread → highlight
-                      subTittle: n.body,
-                      iconPath: getIconPath(n.notificationType),
-                    ),
-                  );
-                },
-              );
-            }
-
-            return const SizedBox.shrink();
-          },
+              return const SizedBox.shrink();
+            },
+          ),
         ),
       ),
     );

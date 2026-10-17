@@ -40,85 +40,95 @@ class _WhatBringAroundYouState extends State<WhatBringAroundYou> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: isDark ? AppColors.neutral10 : AppColors.neutral09,
-      body: Padding(
-        padding: EdgeInsets.all(20.widthMultiplier),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            48.toVerticalSizedBox,
-            LinearProgressIndicator(
-              value: 0.2,
-              backgroundColor: AppColors.neutral06,
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary01),
-              minHeight: 5,
-              borderRadius: BorderRadius.circular(5), // Rounded corners
-            ),
-            36.toVerticalSizedBox,
-            Center(
-              child: Text(
-                LocaleKeys.what_brings_you_to_the_around_you.tr(),
-                style: CustomTextStyle.heading2B(
-                  color: isDark ? AppColors.neutral09 : AppColors.neutral10,
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(20.widthMultiplier),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              48.toVerticalSizedBox,
+              LinearProgressIndicator(
+                value: 0.2,
+                backgroundColor: AppColors.neutral06,
+                valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary01),
+                minHeight: 5,
+                borderRadius: BorderRadius.circular(5), // Rounded corners
+              ),
+              36.toVerticalSizedBox,
+              Center(
+                child: Text(
+                  LocaleKeys.what_brings_you_to_the_around_you.tr(),
+                  style: CustomTextStyle.heading2B(
+                    color: isDark ? AppColors.neutral09 : AppColors.neutral10,
+                  ),
                 ),
               ),
-            ),
-            8.toVerticalSizedBox,
-            Text(
-              LocaleKeys
-                  .you_can_choose_only_one_from_these_options_and_cant_change_it_again_for_this_account
-                  .tr(),
-              style: CustomTextStyle.body2R(
-                color: isDark ? AppColors.neutral09 : AppColors.neutral04,
+              8.toVerticalSizedBox,
+              Text(
+                LocaleKeys
+                    .you_can_choose_only_one_from_these_options_and_cant_change_it_again_for_this_account
+                    .tr(),
+                style: CustomTextStyle.body2R(
+                  color: isDark ? AppColors.neutral09 : AppColors.neutral04,
+                ),
               ),
-            ),
-            56.toVerticalSizedBox,
-            userChoose(title: LocaleKeys.user.tr(), index: 0, context: context),
-            Padding(
-              padding: EdgeInsets.symmetric(vertical: 38.heightMultiplier),
-              child: userChoose(
-                title: LocaleKeys.blogger.tr(),
-                index: 1,
+              56.toVerticalSizedBox,
+              userChoose(
+                title: LocaleKeys.user.tr(),
+                index: 0,
                 context: context,
               ),
-            ),
-            userChoose(
-              title: LocaleKeys.organization.tr(),
-              index: 2,
-              context: context,
-            ),
-            Spacer(),
-            BlocBuilder<OnboardingCubit, OnboardingState>(
-              builder: (context, state) {
-                return CustomButtonWidget(
-                  props: CustomButtonPropsModel(
-                    text: LocaleKeys.continues.tr(),
-                    isLoading: state.assignRoleApiStatus.isLoading,
-                    onPressed: () {
-                      if (state.whatBringIndex == 0) {
-                        context.read<OnboardingCubit>().assignRole();
-                      }
-                      if (state.whatBringIndex == 2) {
-                        context
-                            .read<OnboardingCubit>()
-                            .assignOrganizationRole();
-                      }
-                      if (state.whatBringIndex == 1) {
-                        context.read<OnboardingCubit>().assignBloggerRole();
-                      }
-                    },
-                    buttonType: ButtonType.primary,
-                    buttonSize: ButtonSize.large,
-                    color: AppColors.secondary02,
-                    radius: 100.radiusMultiplier,
-                    textStyle: CustomTextStyle.body2SemiBold(
-                      color: AppColors.neutral09,
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: 38.heightMultiplier),
+                child: userChoose(
+                  title: LocaleKeys.blogger.tr(),
+                  index: 1,
+                  context: context,
+                ),
+              ),
+              userChoose(
+                title: LocaleKeys.organization.tr(),
+                index: 2,
+                context: context,
+              ),
+              Spacer(),
+              BlocBuilder<OnboardingCubit, OnboardingState>(
+                builder: (context, state) {
+                  return CustomButtonWidget(
+                    props: CustomButtonPropsModel(
+                      text: LocaleKeys.continues.tr(),
+                      isLoading: state.assignRoleApiStatus.isLoading,
+                      onPressed: () {
+                        if (state.whatBringIndex == 0) {
+                          context.read<OnboardingCubit>().assignRole();
+                        }
+                        if (state.whatBringIndex == 2) {
+                          context
+                              .read<OnboardingCubit>()
+                              .assignOrganizationRole();
+                        }
+                        if (state.whatBringIndex == 1) {
+                          context.read<OnboardingCubit>().assignBloggerRole();
+                        }
+                      },
+                      buttonType: ButtonType.primary,
+                      buttonSize: ButtonSize.large,
+                      color: AppColors.secondary02,
+                      radius: 100.radiusMultiplier,
+                      textStyle: CustomTextStyle.body2SemiBold(
+                        color: AppColors.neutral09,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            20.toVerticalSizedBox,
-          ],
+                  );
+                },
+              ),
+              20.toVerticalSizedBox,
+            ],
+          ),
         ),
       ),
     );

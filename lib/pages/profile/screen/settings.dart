@@ -56,142 +56,154 @@ class _SettingsState extends State<Settings> {
         backgroundColor: isDark ? Colors.black : AppColors.neutral09,
         title: Text("Settings", style: CustomTextStyle.body1B()),
       ),
-      body: Column(
-        children: [
-          12.toVerticalSizedBox,
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  settingCard(
-                    icon: ImagePath.user,
-                    title: 'Edit Profile',
-                    onPressed: () {
-                      if (userType == UserType.user) {
-                        AppRoutes.appRouter.push(Routes.editProfile);
-                      } else if (userType == UserType.blogger) {
-                        AppRoutes.appRouter.push(Routes.editBloggerProfile);
-                      } else if (userType == UserType.organization) {
-                        AppRoutes.appRouter.push(
-                          Routes.editOrganizationProfile,
-                        );
-                      }
-                    },
-                    isDart: isDark,
-                  ),
-                  if (userType == UserType.blogger)
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: Column(
+          children: [
+            12.toVerticalSizedBox,
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     settingCard(
                       icon: ImagePath.user,
-                      title: 'Followers',
+                      title: 'Edit Profile',
                       onPressed: () {
-                        AppRoutes.appRouter.push(Routes.bloggerFollowedByUser);
+                        if (userType == UserType.user) {
+                          AppRoutes.appRouter.push(Routes.editProfile);
+                        } else if (userType == UserType.blogger) {
+                          AppRoutes.appRouter.push(Routes.editBloggerProfile);
+                        } else if (userType == UserType.organization) {
+                          AppRoutes.appRouter.push(
+                            Routes.editOrganizationProfile,
+                          );
+                        }
                       },
                       isDart: isDark,
                     ),
-                  settingCard(
-                    icon: ImagePath.blockUser,
-                    title: 'Blocked Account',
-                    onPressed: () {
-                      AppRoutes.appRouter.push(Routes.unBlockUser);
-                    },
-                    isDart: isDark,
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 16.widthMultiplier,
+                    if (userType == UserType.blogger)
+                      settingCard(
+                        icon: ImagePath.user,
+                        title: 'Followers',
+                        onPressed: () {
+                          AppRoutes.appRouter.push(
+                            Routes.bloggerFollowedByUser,
+                          );
+                        },
+                        isDart: isDark,
+                      ),
+                    settingCard(
+                      icon: ImagePath.blockUser,
+                      title: 'Blocked Account',
+                      onPressed: () {
+                        AppRoutes.appRouter.push(Routes.unBlockUser);
+                      },
+                      isDart: isDark,
                     ),
-                    child: Text(
-                      "About",
-                      style: CustomTextStyle.body2M(color: AppColors.neutral12),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16.widthMultiplier,
+                      ),
+                      child: Text(
+                        "About",
+                        style: CustomTextStyle.body2M(
+                          color: AppColors.neutral12,
+                        ),
+                      ),
                     ),
-                  ),
-                  settingCard(
-                    icon: ImagePath.vector,
-                    title: 'About Us',
-                    onPressed: () {
-                      AppRoutes.appRouter.push(Routes.aboutUs);
-                    },
-                    isDart: isDark,
-                  ),
-                  settingCard(
-                    icon: ImagePath.undo,
-                    title: 'Privacy Policy',
-                    onPressed: () {
-                      AppRoutes.appRouter.push(Routes.privacyPolicy);
-                    },
-                    isDart: isDark,
-                  ),
-                  settingCard(
-                    icon: ImagePath.undo,
-                    title: 'Term and Condition',
-                    isDart: isDark,
-                    onPressed: () {
-                      AppRoutes.appRouter.push(Routes.termAndCondition);
-                    },
-                  ),
-                  settingCard(
-                    icon: ImagePath.support,
-                    title: 'Contact us',
-                    onPressed: () {
-                      AppRoutes.appRouter.push(Routes.contactUs);
-                    },
-                    isDart: isDark,
-                  ),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 16.widthMultiplier,
+                    settingCard(
+                      icon: ImagePath.vector,
+                      title: 'About Us',
+                      onPressed: () {
+                        AppRoutes.appRouter.push(Routes.aboutUs);
+                      },
+                      isDart: isDark,
                     ),
-                    child: Text(
-                      "Support",
-                      style: CustomTextStyle.body2M(color: AppColors.neutral12),
+                    settingCard(
+                      icon: ImagePath.undo,
+                      title: 'Privacy Policy',
+                      onPressed: () {
+                        AppRoutes.appRouter.push(Routes.privacyPolicy);
+                      },
+                      isDart: isDark,
                     ),
-                  ),
+                    settingCard(
+                      icon: ImagePath.undo,
+                      title: 'Term and Condition',
+                      isDart: isDark,
+                      onPressed: () {
+                        AppRoutes.appRouter.push(Routes.termAndCondition);
+                      },
+                    ),
+                    settingCard(
+                      icon: ImagePath.support,
+                      title: 'Contact us',
+                      onPressed: () {
+                        AppRoutes.appRouter.push(Routes.contactUs);
+                      },
+                      isDart: isDark,
+                    ),
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 16.widthMultiplier,
+                      ),
+                      child: Text(
+                        "Support",
+                        style: CustomTextStyle.body2M(
+                          color: AppColors.neutral12,
+                        ),
+                      ),
+                    ),
 
-                  settingCard(
-                    icon: ImagePath.link,
-                    title: "Help Center",
-                    onPressed: () {
-                      AppRoutes.appRouter.push(Routes.helpCenter);
-                    },
-                    isDart: isDark,
-                  ),
-                ],
+                    settingCard(
+                      icon: ImagePath.link,
+                      title: "Help Center",
+                      onPressed: () {
+                        AppRoutes.appRouter.push(Routes.helpCenter);
+                      },
+                      isDart: isDark,
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 20.heightMultiplier,
-              vertical: 20.heightMultiplier,
-            ),
-            child: BlocBuilder<ProfileCubit, ProfileState>(
-              buildWhen:
-                  (previous, current) =>
-                      previous.deleteApiStatus != current.deleteApiStatus,
-              builder: (context, state) {
-                final bool isDeleting = state.deleteApiStatus.isLoading;
-                return CustomButtonWidget(
-                  props: CustomButtonPropsModel(
-                    text: "Delete Account",
-                    buttonSize: ButtonSize.large,
-                    buttonType: ButtonType.primary,
-                    isLoading: isDeleting,
-                    isDisabled: isDeleting,
-                    color: AppColors.primary01,
-                    textStyle: CustomTextStyle.body2B(
-                      color: AppColors.neutral09,
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: 20.heightMultiplier,
+                vertical: 20.heightMultiplier,
+              ),
+              child: BlocBuilder<ProfileCubit, ProfileState>(
+                buildWhen:
+                    (previous, current) =>
+                        previous.deleteApiStatus != current.deleteApiStatus,
+                builder: (context, state) {
+                  final bool isDeleting = state.deleteApiStatus.isLoading;
+                  return CustomButtonWidget(
+                    props: CustomButtonPropsModel(
+                      text: "Delete Account",
+                      buttonSize: ButtonSize.large,
+                      buttonType: ButtonType.primary,
+                      isLoading: isDeleting,
+                      isDisabled: isDeleting,
+                      color: AppColors.primary01,
+                      textStyle: CustomTextStyle.body2B(
+                        color: AppColors.neutral09,
+                      ),
+                      onPressed: () {
+                        DeletePopUp.show(context: context);
+                      },
                     ),
-                    onPressed: () {
-                      DeletePopUp.show(context: context);
-                    },
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-          12.toVerticalSizedBox,
-        ],
+            12.toVerticalSizedBox,
+          ],
+        ),
       ),
     );
   }

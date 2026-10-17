@@ -8,8 +8,6 @@ abstract class ApiRoute {
       'https://maps.googleapis.com/maps/api/place/details/json';
 
   static const devURL = 'https://api.aroundyou.co.in';
-  static const stagingURL = 'https://staging-api.blive.co.in/consumer';
-  static const prodURL = 'https://core.blive.co.in/consumer';
   static const ngRok = 'https://p5tkk993-4005.inc1.devtunnels.ms';
 
   static const baseURL = devURL;
@@ -44,8 +42,7 @@ abstract class ApiRoute {
   static const orgsGetVerifiedStatus = '$baseURL/orgs/get_verified_status';
 
   /// GET → `{ "is_verified": bool }`
-  static const blogsGetVerifiedStatus =
-      '$baseURL/blogs/get_verified_status';
+  static const blogsGetVerifiedStatus = '$baseURL/blogs/get_verified_status';
   static const suggestOrgName = '$baseURL/orgs/suggest';
   static const checkOrgName = '$baseURL/orgs/check';
   static const checkUrl = '$baseURL/orgs/check_url';

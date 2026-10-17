@@ -235,7 +235,12 @@ class _MapSearchWithPlacesState extends State<MapSearchWithPlaces> {
                 borderRadius: BorderRadius.circular(12.radiusMultiplier),
                 child: GoogleMap(
                   myLocationEnabled: true,
-                  myLocationButtonEnabled: true,
+                  // Hidden for the same reason as travel_map.dart: the zoom and
+                  // GPS controls overlap the buttons pinned at the bottom of the
+                  // stack. The bottom-most button already calls
+                  // getCurrentLocation().
+                  myLocationButtonEnabled: false,
+                  zoomControlsEnabled: false,
                   initialCameraPosition: CameraPosition(
                     target: _defaultLatLng,
                     zoom: 11,

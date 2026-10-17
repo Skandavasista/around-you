@@ -75,116 +75,122 @@ class _OrganizationProfileProfileState
         ),
         backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
       ),
-      body: BlocBuilder<ProfileCubit, ProfileState>(
-        builder: (context, state) {
-          if (state.apiStatus.isLoading) {
-            return const Center(child: GradientCircularProgressIndicator());
-          }
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ProfileCubit, ProfileState>(
+          builder: (context, state) {
+            if (state.apiStatus.isLoading) {
+              return const Center(child: GradientCircularProgressIndicator());
+            }
 
-          return SingleChildScrollView(
-            controller: _scrollController,
-            child: Column(
-              children: [
-                OrganizationProfileUpperCard(),
+            return SingleChildScrollView(
+              controller: _scrollController,
+              child: Column(
+                children: [
+                  OrganizationProfileUpperCard(),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text("Activity", style: CustomTextStyle.body2B()),
-                    ImageLoader.assetSvg(ImagePath.grid),
-                    4.toHorizontalSizedBox,
-                  ],
-                ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text("Activity", style: CustomTextStyle.body2B()),
+                      ImageLoader.assetSvg(ImagePath.grid),
+                      4.toHorizontalSizedBox,
+                    ],
+                  ),
 
-                if (state.categoryApiStatus.isLoading)
-                  const Center(child: GradientCircularProgressIndicator())
-                else if (state.userPostModel.isEmpty)
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 120.heightMultiplier),
-                    child: const Center(
-                      child: EmptyDataWidget(title: "No Post Found!"),
-                    ),
-                  )
-                else ...[
-                  ...List.generate(state.userPostModel.length, (index) {
-                    final post = state.userPostModel[index];
-
-                    return VisibilityDetector(
-                      key: Key(
-                          'org_post_${post.postId ?? index}'),
-
-                      /// 👇 SAME AUTOPLAY LOGIC FROM HOMESCREEN
-                      onVisibilityChanged: (info) {
-                        final visible = info.visibleFraction * 100;
-
-                        if (visible > 80) {
-                          videoController?.play();
-                        } else {
-                          videoController?.pause();
-                        }
-                      },
-
-                      child: CommonPostWidget(
-                        enableRouting: true,
-                        commonPostWidgetDetails: post,
-
-                        /// 👇 SAME videoControllerSetter FROM HOMESCREEN
-                        videoControllerSetter: (ctrl) {
-                          videoController = ctrl;
-                        },
-
-                        onBlock: () {
-                          context.read<ProfileCubit>().onBlockUser(
-                            bloggerId: post.userId ?? '',
-                            index: index,
-                            popFromTheScreen: true,
-                          );
-                        },
-
-                        onUpvote: () {
-                          final isUpvote = !(post.isUserUpVoted ?? false);
-
-                          context.read<ProfileCubit>().onLiked(
-                            index,
-                            post.postId ?? '',
-                            isUpvote,
-                          );
-
-                          context.read<ProfileCubit>().upVotedUserOrgsPost(
-                            post.postId ?? '',
-                            isUpvote,
-                          );
-
-                          setState(() {});
-                        },
-
-                        onSave: () {
-                          context.read<ProfileCubit>().onSaveUserPost(
-                            postId: post.postId ?? '',
-                            postType: 'organization',
-                            index: index,
-                          );
-                          setState(() {});
-                        },
-
-                        onUnsave: () {
-                          context.read<ProfileCubit>().onUnsaveUserPost(
-                            postId: post.postId ?? '',
-                            index: index,
-                          );
-                          setState(() {});
-                        },
+                  if (state.categoryApiStatus.isLoading)
+                    const Center(child: GradientCircularProgressIndicator())
+                  else if (state.userPostModel.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: 120.heightMultiplier),
+                      child: const Center(
+                        child: EmptyDataWidget(title: "No Post Found!"),
                       ),
-                    );
-                  }),
-                ],
+                    )
+                  else ...[
+                    ...List.generate(state.userPostModel.length, (index) {
+                      final post = state.userPostModel[index];
 
-                if (state.isLoadingMore)
-                  const Center(child: GradientCircularProgressIndicator()),
-              ],
-            ),
-          );
-        },
+                      return VisibilityDetector(
+                        key: Key(
+                            'org_post_${post.postId ?? index}'),
+
+                        /// 👇 SAME AUTOPLAY LOGIC FROM HOMESCREEN
+                        onVisibilityChanged: (info) {
+                          final visible = info.visibleFraction * 100;
+
+                          if (visible > 80) {
+                            videoController?.play();
+                          } else {
+                            videoController?.pause();
+                          }
+                        },
+
+                        child: CommonPostWidget(
+                          enableRouting: true,
+                          commonPostWidgetDetails: post,
+
+                          /// 👇 SAME videoControllerSetter FROM HOMESCREEN
+                          videoControllerSetter: (ctrl) {
+                            videoController = ctrl;
+                          },
+
+                          onBlock: () {
+                            context.read<ProfileCubit>().onBlockUser(
+                              bloggerId: post.userId ?? '',
+                              index: index,
+                              popFromTheScreen: true,
+                            );
+                          },
+
+                          onUpvote: () {
+                            final isUpvote = !(post.isUserUpVoted ?? false);
+
+                            context.read<ProfileCubit>().onLiked(
+                              index,
+                              post.postId ?? '',
+                              isUpvote,
+                            );
+
+                            context.read<ProfileCubit>().upVotedUserOrgsPost(
+                              post.postId ?? '',
+                              isUpvote,
+                            );
+
+                            setState(() {});
+                          },
+
+                          onSave: () {
+                            context.read<ProfileCubit>().onSaveUserPost(
+                              postId: post.postId ?? '',
+                              postType: 'organization',
+                              index: index,
+                            );
+                            setState(() {});
+                          },
+
+                          onUnsave: () {
+                            context.read<ProfileCubit>().onUnsaveUserPost(
+                              postId: post.postId ?? '',
+                              index: index,
+                            );
+                            setState(() {});
+                          },
+                        ),
+                      );
+                    }),
+                  ],
+
+                  if (state.isLoadingMore)
+                    const Center(child: GradientCircularProgressIndicator()),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }

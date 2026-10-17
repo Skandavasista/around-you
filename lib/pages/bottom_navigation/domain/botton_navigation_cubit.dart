@@ -13,6 +13,20 @@ class BottomNavigationCubit extends Cubit<BottomNavigationState> {
     _pageController = controller;
   }
 
+  /// Where AroundYouChatWebViewScreen sits in the bottom navigation stack.
+  ///
+  /// That stack drops the Sales & Offers and Bloggers pages for non-user
+  /// accounts, so the AI page is third for a user and second for everyone
+  /// else. Derived here, next to the isUser flag that decides it, rather than
+  /// hardcoded at each call site where the shift is easy to miss.
+  int get aroundYouAiIndex => state.isUser ? 2 : 1;
+
+  /// Switches the bottom navigation to Around You AI.
+  ///
+  /// A screen pushed on top of the navigation still has to pop itself after
+  /// calling this; the index alone only decides which page is underneath.
+  void goToAroundYouAi() => setAppNavigationBarIndex(aroundYouAiIndex);
+
   void setAppNavigationBarIndex(int index) async {
     // Validate index bounds
     if (index < 0 || index > 4) {

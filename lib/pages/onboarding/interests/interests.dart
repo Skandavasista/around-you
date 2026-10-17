@@ -37,118 +37,150 @@ class _InterestsState extends State<Interests> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       backgroundColor: isDark ? AppColors.neutral10 : AppColors.neutral09,
-      body: Padding(
-        padding: EdgeInsets.all(20.widthMultiplier),
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    48.toVerticalSizedBox,
-                    LinearProgressIndicator(
-                      value: 0.8,
-                      backgroundColor: AppColors.neutral06,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        AppColors.primary01,
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(20.widthMultiplier),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      48.toVerticalSizedBox,
+                      LinearProgressIndicator(
+                        value: 0.8,
+                        backgroundColor: AppColors.neutral06,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          AppColors.primary01,
+                        ),
+                        minHeight: 5,
+                        borderRadius: BorderRadius.circular(
+                          5,
+                        ), // Rounded corners
                       ),
-                      minHeight: 5,
-                      borderRadius: BorderRadius.circular(5), // Rounded corners
-                    ),
-                    48.toVerticalSizedBox,
-                    Center(
-                      child: Text(
-                        LocaleKeys
-                            .tell_us_about_your_interests_that_you_are_really_into
-                            .tr(),
-                        style: CustomTextStyle.heading2M(
+                      48.toVerticalSizedBox,
+                      Center(
+                        child: Text(
+                          LocaleKeys
+                              .tell_us_about_your_interests_that_you_are_really_into
+                              .tr(),
+                          style: CustomTextStyle.heading2M(
+                            color:
+                                isDark
+                                    ? AppColors.neutral09
+                                    : AppColors.neutral10,
+                          ),
+                        ),
+                      ),
+                      8.toVerticalSizedBox,
+                      Text(
+                        'Proud Foodie or Big Bouldering ? Add interests to your profile so we can send you tailored notifications.',
+                        style: CustomTextStyle.body3R(
                           color:
                               isDark
                                   ? AppColors.neutral09
-                                  : AppColors.neutral10,
+                                  : AppColors.neutral04,
                         ),
                       ),
-                    ),
-                    8.toVerticalSizedBox,
-                    Text(
-                      'Proud Foodie or Big Bouldering ? Add interests to your profile so we can send you tailored notifications.',
-                      style: CustomTextStyle.body3R(
-                        color:
-                            isDark ? AppColors.neutral09 : AppColors.neutral04,
+                      8.toVerticalSizedBox,
+                      // The Continue button is already disabled below three
+                      // selections; without this it just sits greyed out with
+                      // nothing explaining why. Counts up as they choose, so it
+                      // reads as progress rather than a static warning.
+                      BlocBuilder<OnboardingCubit, OnboardingState>(
+                        builder: (context, state) {
+                          final chosen = state.selectedInterse.length;
+                          final enough = chosen >= 3;
+                          return Text(
+                            enough
+                                ? '$chosen selected'
+                                : 'Select at least 3 to continue ($chosen of 3)',
+                            style: CustomTextStyle.body3R(
+                              color:
+                                  enough
+                                      ? AppColors.neutral05
+                                      : AppColors.primary01,
+                            ),
+                          );
+                        },
                       ),
-                    ),
-                    40.toVerticalSizedBox,
-                    // Row(
-                    //   children: [
-                    //     ImageLoader.assetSvg(ImagePath.popular),
-                    //     4.toHorizontalSizedBox,2
-                    //     Text(
-                    //       LocaleKeys.popular.tr(),
-                    //       style: CustomTextStyle.body2B(
-                    //         color: isDark ? AppColors.neutral09 : AppColors.neutral10,
-                    //       ),
-                    //     ),
-                    //   ],
-                    // ),
-                    // 12.toVerticalSizedBox,
-                    userChoose(
-                      title: [
-                        "Fashion and Style",
-                        "Food and Drink",
-                        "Fitness and Recreation",
-                        "Education",
-                        "Tech",
-                        "Home and Living",
-                        "Going Out",
-                        "StayingIn",
-                        "Traveling",
-                        "Sports",
-                        "Nature and Outdoors",
-                        "Yoga and Meditation",
-                        "Movies and TV",
-                        "Music",
-                        "Gaming",
-                        "Entertainment",
-                        "Pets",
-                        "Volunteering",
-                        "Values and Traits",
-                        "Fitness and Wellness",
-                      ],
-                      isDark: isDark,
-                    ),
-                  ],
+                      32.toVerticalSizedBox,
+                      // Row(
+                      //   children: [
+                      //     ImageLoader.assetSvg(ImagePath.popular),
+                      //     4.toHorizontalSizedBox,2
+                      //     Text(
+                      //       LocaleKeys.popular.tr(),
+                      //       style: CustomTextStyle.body2B(
+                      //         color: isDark ? AppColors.neutral09 : AppColors.neutral10,
+                      //       ),
+                      //     ),
+                      //   ],
+                      // ),
+                      // 12.toVerticalSizedBox,
+                      userChoose(
+                        title: [
+                          "Fashion and Style",
+                          "Food and Drink",
+                          "Fitness and Recreation",
+                          "Education",
+                          "Tech",
+                          "Home and Living",
+                          "Going Out",
+                          "StayingIn",
+                          "Traveling",
+                          "Sports",
+                          "Nature and Outdoors",
+                          "Yoga and Meditation",
+                          "Movies and TV",
+                          "Music",
+                          "Gaming",
+                          "Entertainment",
+                          "Pets",
+                          "Volunteering",
+                          "Values and Traits",
+                          "Fitness and Wellness",
+                        ],
+                        isDark: isDark,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            BlocBuilder<OnboardingCubit, OnboardingState>(
-              builder: (context, state) {
-                return CustomButtonWidget(
-                  props: CustomButtonPropsModel(
-                    text: LocaleKeys.continues.tr(),
-                    onPressed: () {
-                      context.read<OnboardingCubit>().updateUserProfile(
-                        intrest: state.selectedInterse,
-                      );
-                    },
-                    isDisabled: state.selectedInterse.length < 3,
-                    buttonType: ButtonType.primary,
-                    buttonSize: ButtonSize.large,
-                    isLoading: state.updateUserApiStatus.isLoading,
-                    color: AppColors.secondary02,
-                    radius: 100.radiusMultiplier,
-                    textStyle: CustomTextStyle.body2SemiBold(
-                      color:
-                          state.selectedInterse.length < 3
-                              ? AppColors.neutral01
-                              : AppColors.neutral09,
+              BlocBuilder<OnboardingCubit, OnboardingState>(
+                builder: (context, state) {
+                  return CustomButtonWidget(
+                    props: CustomButtonPropsModel(
+                      text: LocaleKeys.continues.tr(),
+                      onPressed: () {
+                        context.read<OnboardingCubit>().updateUserProfile(
+                          intrest: state.selectedInterse,
+                        );
+                      },
+                      isDisabled: state.selectedInterse.length < 3,
+                      buttonType: ButtonType.primary,
+                      buttonSize: ButtonSize.large,
+                      isLoading: state.updateUserApiStatus.isLoading,
+                      color: AppColors.secondary02,
+                      radius: 100.radiusMultiplier,
+                      textStyle: CustomTextStyle.body2SemiBold(
+                        color:
+                            state.selectedInterse.length < 3
+                                ? AppColors.neutral01
+                                : AppColors.neutral09,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            20.toVerticalSizedBox,
-          ],
+                  );
+                },
+              ),
+              20.toVerticalSizedBox,
+            ],
+          ),
         ),
       ),
     );

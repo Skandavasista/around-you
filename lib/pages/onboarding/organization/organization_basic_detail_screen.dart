@@ -129,156 +129,132 @@ class _OrganizationBasicDetailScreen1State
     // ];
 
     return Scaffold(
-      body: Padding(
-        padding: EdgeInsets.all(20.widthMultiplier),
-        child: BlocBuilder<OnboardingCubit, OnboardingState>(
-          builder: (context, state) {
-            return Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        32.toVerticalSizedBox,
-                        Center(
-                          child: Text(
-                            "We would love to know about your organization.",
-                            style: CustomTextStyle.heading2B(),
-                          ),
-                        ),
-
-                        16.toVerticalSizedBox,
-                        GestureDetector(
-                          onTap: () {
-                            onboardingCubit.pickImage(isOrgsPost: true);
-                          },
-                          child: Stack(
-                            children: [
-                              Center(
-                                child: Container(
-                                  height: 120.widthMultiplier,
-                                  width: 120.widthMultiplier,
-                                  padding: EdgeInsets.only(
-                                    top:
-                                        state.selectedProfilePicPath.isEmpty
-                                            ? 30.heightMultiplier
-                                            : 0,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.neutral06,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child:
-                                      state.selectedProfilePicPath.isEmpty
-                                          ? ImageLoader.assetSvg(
-                                            ImagePath.profileIcon,
-                                          )
-                                          : ClipRRect(
-                                            borderRadius: BorderRadius.circular(
-                                              100.radiusMultiplier,
-                                            ),
-                                            child: ImageLoader.file(
-                                              state.selectedProfilePicPath,
-                                              fit: BoxFit.cover,
-                                            ),
-                                          ),
-                                ),
-                              ),
-                              Positioned(
-                                top: 70.widthMultiplier,
-                                left: 80.widthMultiplier,
-                                right: 0,
-                                child: Container(
-                                  padding: EdgeInsets.all(12.widthMultiplier),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary01,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: ImageLoader.assetSvg(ImagePath.edit),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (state.selectedProfilePicPath.isNotEmpty) ...[
-                          8.toVerticalSizedBox,
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(20.widthMultiplier),
+          child: BlocBuilder<OnboardingCubit, OnboardingState>(
+            builder: (context, state) {
+              return Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          32.toVerticalSizedBox,
                           Center(
+                            child: Text(
+                              "We would love to know about your organization.",
+                              style: CustomTextStyle.heading2B(),
+                            ),
+                          ),
+
+                          16.toVerticalSizedBox,
+                          // Centred under the avatar. The Row is mainAxisSize.min inside a
+                          // crossAxisAlignment.start Column, so without this it sits hard
+                          // against the left edge. Align wraps the GestureDetector rather
+                          // than widening the Row, which would make the whole row width a
+                          // tap target that removes the photo with no confirmation.
+                          Align(
+                            alignment: Alignment.center,
                             child: GestureDetector(
-                              onTap: () => onboardingCubit.removeProfilePic(),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                              onTap: () {
+                                onboardingCubit.pickImage(isOrgsPost: true);
+                              },
+                              child: Stack(
                                 children: [
-                                  Icon(
-                                    Icons.close,
-                                    size: 16,
-                                    color: AppColors.primary01,
+                                  Center(
+                                    child: Container(
+                                      height: 120.widthMultiplier,
+                                      width: 120.widthMultiplier,
+                                      padding: EdgeInsets.only(
+                                        top:
+                                            state.selectedProfilePicPath.isEmpty
+                                                ? 30.heightMultiplier
+                                                : 0,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.neutral06,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child:
+                                          state.selectedProfilePicPath.isEmpty
+                                              ? ImageLoader.assetSvg(
+                                                ImagePath.profileIcon,
+                                              )
+                                              : ClipRRect(
+                                                borderRadius: BorderRadius.circular(
+                                                  100.radiusMultiplier,
+                                                ),
+                                                child: ImageLoader.file(
+                                                  state.selectedProfilePicPath,
+                                                  fit: BoxFit.cover,
+                                                ),
+                                              ),
+                                    ),
                                   ),
-                                  4.toHorizontalSizedBox,
-                                  Text(
-                                    "Remove photo",
-                                    style: CustomTextStyle.body3R(
-                                      color: AppColors.primary01,
+                                  Positioned(
+                                    top: 70.widthMultiplier,
+                                    left: 80.widthMultiplier,
+                                    right: 0,
+                                    child: Container(
+                                      padding: EdgeInsets.all(12.widthMultiplier),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary01,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: ImageLoader.assetSvg(ImagePath.edit),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
-                        ],
-                        30.toVerticalSizedBox,
-                        CustomTextFieldWithLabel(
-                          controller: state.companyName.value,
-                          contentPadding: EdgeInsets.all(16.heightMultiplier),
-                          disableBorder: true,
-                          hint: 'Organization Name',
-                          textCapitalization: TextCapitalization.words,
-                          controllerTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-
-                          onChanged: (value) {
-                            onboardingCubit.onCompanyNameChanged();
-                          },
-                          fillcolor:
-                              isDark
-                                  ? AppColors.neutral01
-                                  : AppColors.neutral07,
-                          hintTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-                        ),
-
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: 24.heightMultiplier,
-                          ),
-                          child: CustomTextFieldWithLabel(
-                            controller: state.companyPhoneNumber.value,
-                            errorText: state.companyPhoneNumber.error,
+                          if (state.selectedProfilePicPath.isNotEmpty) ...[
+                            8.toVerticalSizedBox,
+                            Center(
+                              child: GestureDetector(
+                                onTap: () => onboardingCubit.removeProfilePic(),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.close,
+                                      size: 16,
+                                      color: AppColors.primary01,
+                                    ),
+                                    4.toHorizontalSizedBox,
+                                    Text(
+                                      "Remove photo",
+                                      style: CustomTextStyle.body3R(
+                                        color: AppColors.primary01,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                          30.toVerticalSizedBox,
+                          CustomTextFieldWithLabel(
+                            controller: state.companyName.value,
                             contentPadding: EdgeInsets.all(16.heightMultiplier),
+                            disableBorder: true,
+                            hint: 'Organization Name',
+                            textCapitalization: TextCapitalization.words,
                             controllerTextStyle: CustomTextStyle.body2B(
                               color:
                                   isDark
                                       ? AppColors.neutral07
                                       : AppColors.neutral05,
                             ),
-                            disableBorder: true,
-                            hint: 'Phone Number',
-                            inputType: TextInputType.phone,
 
-                            inputFormatters: [
-                              LengthLimitingTextInputFormatter(10),
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
                             onChanged: (value) {
-                              onboardingCubit.onCompanyPhoneNumberChanged();
+                              onboardingCubit.onCompanyNameChanged();
                             },
                             fillcolor:
                                 isDark
@@ -291,402 +267,219 @@ class _OrganizationBasicDetailScreen1State
                                       : AppColors.neutral05,
                             ),
                           ),
-                        ),
-                        CustomTextFieldWithLabel(
-                          controller: state.companyEmail.value,
-                          contentPadding: EdgeInsets.all(16.heightMultiplier),
-                          disableBorder: true,
-                          readOnly: true,
-                          disableFillColor:
-                              isDark
-                                  ? AppColors.neutral01
-                                  : AppColors.neutral07,
-                          hint: 'Email',
-                          controllerTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
 
-                          onChanged: (value) {
-                            onboardingCubit.onCompanyEmailChanged();
-                          },
-                          fillcolor:
-                              isDark
-                                  ? AppColors.neutral01
-                                  : AppColors.neutral07,
-                          hintTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-                        ),
-                        24.toVerticalSizedBox,
-                        CustomTextFieldWithLabel(
-                          controller: state.companyHandle.value,
-                          contentPadding: EdgeInsets.all(16.heightMultiplier),
-                          disableBorder: true,
-                          hint: 'Organization Handle',
-                          errorText: state.companyHandle.error,
-                          suffix: NameAvailabilityIcon(state.nameAvailability),
-                          controllerTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-
-                          onChanged: (value) {
-                            onboardingCubit.onCompanyhandleChanged();
-                          },
-                          fillcolor:
-                              isDark
-                                  ? AppColors.neutral01
-                                  : AppColors.neutral07,
-                          hintTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-                        ),
-                        if (state.suggestUserNameApiStatus.isLoading) ...[
                           Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Shimmer.fromColors(
-                              baseColor: AppColors.neutral11.withOpacity(0.5),
-                              highlightColor: Colors.grey.shade100,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: List.generate(
-                                  3,
-                                  (index) => Container(
-                                    margin: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    height: 36.heightMultiplier,
-                                    width: 150.widthMultiplier,
+                            padding: EdgeInsets.symmetric(
+                              vertical: 24.heightMultiplier,
+                            ),
+                            child: CustomTextFieldWithLabel(
+                              controller: state.companyPhoneNumber.value,
+                              errorText: state.companyPhoneNumber.error,
+                              contentPadding: EdgeInsets.all(16.heightMultiplier),
+                              controllerTextStyle: CustomTextStyle.body2B(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral07
+                                        : AppColors.neutral05,
+                              ),
+                              disableBorder: true,
+                              hint: 'Phone Number',
+                              inputType: TextInputType.phone,
 
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(12),
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(10),
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              onChanged: (value) {
+                                onboardingCubit.onCompanyPhoneNumberChanged();
+                              },
+                              fillcolor:
+                                  isDark
+                                      ? AppColors.neutral01
+                                      : AppColors.neutral07,
+                              hintTextStyle: CustomTextStyle.body2B(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral07
+                                        : AppColors.neutral05,
+                              ),
+                            ),
+                          ),
+                          CustomTextFieldWithLabel(
+                            controller: state.companyEmail.value,
+                            contentPadding: EdgeInsets.all(16.heightMultiplier),
+                            disableBorder: true,
+                            readOnly: true,
+                            disableFillColor:
+                                isDark
+                                    ? AppColors.neutral01
+                                    : AppColors.neutral07,
+                            hint: 'Email',
+                            controllerTextStyle: CustomTextStyle.body2B(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral07
+                                      : AppColors.neutral05,
+                            ),
+
+                            onChanged: (value) {
+                              onboardingCubit.onCompanyEmailChanged();
+                            },
+                            fillcolor:
+                                isDark
+                                    ? AppColors.neutral01
+                                    : AppColors.neutral07,
+                            hintTextStyle: CustomTextStyle.body2B(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral07
+                                      : AppColors.neutral05,
+                            ),
+                          ),
+                          24.toVerticalSizedBox,
+                          CustomTextFieldWithLabel(
+                            controller: state.companyHandle.value,
+                            contentPadding: EdgeInsets.all(16.heightMultiplier),
+                            disableBorder: true,
+                            hint: 'Organization Handle',
+                            errorText: state.companyHandle.error,
+                            suffix: NameAvailabilityIcon(state.nameAvailability),
+                            controllerTextStyle: CustomTextStyle.body2B(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral07
+                                      : AppColors.neutral05,
+                            ),
+
+                            onChanged: (value) {
+                              onboardingCubit.onCompanyhandleChanged();
+                            },
+                            fillcolor:
+                                isDark
+                                    ? AppColors.neutral01
+                                    : AppColors.neutral07,
+                            hintTextStyle: CustomTextStyle.body2B(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral07
+                                      : AppColors.neutral05,
+                            ),
+                          ),
+                          if (state.suggestUserNameApiStatus.isLoading) ...[
+                            Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: Shimmer.fromColors(
+                                baseColor: AppColors.neutral11.withOpacity(0.5),
+                                highlightColor: Colors.grey.shade100,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: List.generate(
+                                    3,
+                                    (index) => Container(
+                                      margin: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                      ),
+                                      height: 36.heightMultiplier,
+                                      width: 150.widthMultiplier,
+
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                        if (state.suggestUserNameApiStatus.isSuccess) ...[
-                          ...List.generate(
-                            (state.suggestUserNameModel?.suggestions?.length ??
-                                        0) >
-                                    3
-                                ? 3
-                                : (state
-                                        .suggestUserNameModel
-                                        ?.suggestions
-                                        ?.length ??
-                                    0),
-                            (index) => Padding(
-                              padding: EdgeInsets.symmetric(
-                                vertical: 8.widthMultiplier,
-                              ),
-                              child: GestureDetector(
-                                onTap: () {
-                                  onboardingCubit.onSuggestCompanyHandleTapped(
+                          ],
+                          if (state.suggestUserNameApiStatus.isSuccess) ...[
+                            ...List.generate(
+                              (state.suggestUserNameModel?.suggestions?.length ??
+                                          0) >
+                                      3
+                                  ? 3
+                                  : (state
+                                          .suggestUserNameModel
+                                          ?.suggestions
+                                          ?.length ??
+                                      0),
+                              (index) => Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: 8.widthMultiplier,
+                                ),
+                                child: GestureDetector(
+                                  onTap: () {
+                                    onboardingCubit.onSuggestCompanyHandleTapped(
+                                      state
+                                              .suggestUserNameModel
+                                              ?.suggestions?[index] ??
+                                          "",
+                                    );
+                                  },
+                                  child: Text(
                                     state
                                             .suggestUserNameModel
                                             ?.suggestions?[index] ??
                                         "",
-                                  );
-                                },
-                                child: Text(
-                                  state
-                                          .suggestUserNameModel
-                                          ?.suggestions?[index] ??
-                                      "",
-                                  style: CustomTextStyle.body2M(),
+                                    style: CustomTextStyle.body2M(),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: 24.heightMultiplier,
-                          ),
-                          child: AppDropdown(
-                            iconColor:
-                                isDark
-                                    ? AppColors.neutral09
-                                    : AppColors.neutral01,
-                            hintText: 'Company type',
-                            borderColor:
-                                isDark
-                                    ? AppColors.neutral09
-                                    : Colors.transparent,
-
-                            list: companyTypeIndex,
-                            selectedValue:
-                                state.companyType.value.isEmpty
-                                    ? null
-                                    : state.companyType.value,
-                            callback: (dynamic value) {
-                              onboardingCubit.onCompanyTypeChanged(
-                                value,
-                                companyTypeIndex.indexOf(value),
-                              );
-                            },
-                            fillColor:
-                                isDark
-                                    ? AppColors.neutral01
-                                    : AppColors.neutral07,
-                            hintTextStyle: CustomTextStyle.body2B(
-                              color:
+                          ],
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: 24.heightMultiplier,
+                            ),
+                            child: AppDropdown(
+                              iconColor:
                                   isDark
-                                      ? AppColors.neutral07
-                                      : AppColors.neutral05,
-                            ),
-                          ),
-                        ),
-                        CustomTextFieldWithLabel(
-                          controller: state.companyBio.value,
-                          contentPadding: EdgeInsets.all(16.heightMultiplier),
-                          disableBorder: true,
-                          hint: 'Bio...',
-                          maxLines: 6,
-                          controllerTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
+                                      ? AppColors.neutral09
+                                      : AppColors.neutral01,
+                              hintText: 'Company type',
+                              borderColor:
+                                  isDark
+                                      ? AppColors.neutral09
+                                      : Colors.transparent,
 
-                          onChanged: (value) {
-                            onboardingCubit.onCompanyBioChanged();
-                          },
-                          fillcolor:
-                              isDark
-                                  ? AppColors.neutral01
-                                  : AppColors.neutral07,
-                          hintTextStyle: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-                        ),
-                        24.toVerticalSizedBox,
-                        // if (state.companyType.value !=
-                        //     kOrganizationTypeRealEstateAndPg) ...[
-                        Text(
-                          'Organization location',
-                          style: CustomTextStyle.body2B(
-                            color:
-                                isDark
-                                    ? AppColors.neutral07
-                                    : AppColors.neutral05,
-                          ),
-                        ),
-                        8.toVerticalSizedBox,
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                FocusScope.of(context).unfocus();
-                                _orgPlaceFocusNode.requestFocus();
+                              list: companyTypeIndex,
+                              selectedValue:
+                                  state.companyType.value.isEmpty
+                                      ? null
+                                      : state.companyType.value,
+                              callback: (dynamic value) {
+                                onboardingCubit.onCompanyTypeChanged(
+                                  value,
+                                  companyTypeIndex.indexOf(value),
+                                );
                               },
-                              child: GooglePlaceAutoCompleteTextField(
-                                focusNode: _orgPlaceFocusNode,
-                                googleAPIKey: _googleMapsApiKey,
-                                textEditingController:
-                                    state.orgPlaceController.value,
-                                isCrossBtnShown: false,
-                                countries: const ['in'],
-                                debounceTime: 800,
-                                isLatLngRequired: true,
-                                maxLines: null,
-                                itemBuilder: (
-                                  BuildContext context,
-                                  int index,
-                                  Prediction prediction,
-                                ) {
-                                  return Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 12.widthMultiplier,
-                                      vertical: 10.heightMultiplier,
-                                    ),
-                                    child: Text(
-                                      prediction.description ?? '',
-                                      style: CustomTextStyle.body3R(
-                                        color:
-                                            isDark
-                                                ? AppColors.neutral09
-                                                : AppColors.neutral01,
-                                      ),
-                                      maxLines: null,
-                                      overflow: TextOverflow.visible,
-                                      softWrap: true,
-                                    ),
-                                  );
-                                },
-                                boxDecoration: BoxDecoration(
-                                  color:
-                                      isDark
-                                          ? AppColors.neutral01
-                                          : AppColors.neutral09,
-                                  borderRadius: BorderRadius.circular(
-                                    12.radiusMultiplier,
-                                  ),
-                                ),
-                                itemClick: (Prediction place) {
-                                  onboardingCubit.onOrgPlaceControllerChanged(
-                                    place.description ?? '',
-                                  );
-                                  FocusScope.of(context).unfocus();
-                                },
-                                getPlaceDetailWithLatLng: (place) {
-                                  final lat = double.tryParse(place.lat ?? '');
-                                  final lng = double.tryParse(place.lng ?? '');
-                                  final name = place.description;
-                                  if (lat == null || lng == null) {
-                                    return;
-                                  }
-                                  if (!_isOrgDetailWithinIndia(lat, lng)) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Please select a location within India.',
-                                        ),
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  onboardingCubit.onOrgLocationSelected(
-                                    LatLng(lat, lng),
-                                  );
-                                  onboardingCubit.onOrgPlaceControllerChanged(
-                                    name ?? '',
-                                  );
-                                  // Runs after itemClick's unfocus: the package fetches place
-                                  // details asynchronously and rebuilds the field, bringing the
-                                  // keyboard back. Dismiss once the frame settles. Tapping the
-                                  // field still reopens it as normal.
-                                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                                    FocusManager.instance.primaryFocus?.unfocus();
-                                  });
-                                },
-                                inputDecoration: InputDecoration(
-                                  filled: true,
-                                  prefixIcon: Icon(
-                                    Icons.search,
-                                    color:
-                                        isDark
-                                            ? AppColors.neutral09
-                                            : AppColors.neutral01,
-                                    size: 22,
-                                  ),
-                                  fillColor:
-                                      isDark
-                                          ? AppColors.neutral01
-                                          : AppColors.neutral09,
-                                  hintText:
-                                      'Search place (e.g. Mysore Palace Mysore)',
-                                  hintMaxLines: 2,
-                                  hintStyle: CustomTextStyle.body3R(
-                                    color: AppColors.neutral05,
-                                  ),
-                                  contentPadding: EdgeInsets.all(
-                                    16.heightMultiplier,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      20.radiusMultiplier,
-                                    ),
-                                    borderSide: BorderSide(
-                                      color:
-                                          isDark
-                                              ? AppColors.neutral08
-                                              : AppColors.neutral03,
-                                    ),
-                                  ),
-                                ),
+                              fillColor:
+                                  isDark
+                                      ? AppColors.neutral01
+                                      : AppColors.neutral07,
+                              hintTextStyle: CustomTextStyle.body2B(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral07
+                                        : AppColors.neutral05,
                               ),
                             ),
-                            8.toVerticalSizedBox,
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: AppClickable(
-                                onPressed: () async {
-                                  await onboardingCubit
-                                      .fillOrgSearchWithCurrentLocation();
-                                },
-                                child: Text(
-                                  'Fetch current location',
-                                  style: CustomTextStyle.body3M(
-                                    color: AppColors.primary01,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        8.toVerticalSizedBox,
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Checkbox(
-                              value: _manualAddressEntryEnabled,
-                              activeColor: AppColors.primary01,
-                              onChanged: (value) {
-                                setState(() {
-                                  _manualAddressEntryEnabled = value ?? false;
-                                  if (!_manualAddressEntryEnabled) {
-                                    _manualGeocodeDebounce?.cancel();
-                                  }
-                                });
-                              },
-                            ),
-                            Expanded(
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  top: 16.heightMultiplier,
-                                ),
-                                child: Text(
-                                  'Place not in search? Enter address manually',
-                                  style: CustomTextStyle.body4R(
-                                    color:
-                                        isDark
-                                            ? AppColors.neutral09
-                                            : AppColors.neutral10,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_manualAddressEntryEnabled) ...[
-                          12.toVerticalSizedBox,
+                          ),
                           CustomTextFieldWithLabel(
-                            controller: _manualOrgAddressController,
+                            controller: state.companyBio.value,
                             contentPadding: EdgeInsets.all(16.heightMultiplier),
                             disableBorder: true,
-                            hint:
-                                'Enter your full address (area, city, PIN). We locate it in the background.',
-                            maxLines: 1,
+                            hint: 'Bio...',
+                            maxLines: 6,
                             controllerTextStyle: CustomTextStyle.body2B(
                               color:
                                   isDark
                                       ? AppColors.neutral07
                                       : AppColors.neutral05,
                             ),
-                            onChanged: (_) {
-                              _scheduleManualAddressGeocode(onboardingCubit);
+
+                            onChanged: (value) {
+                              onboardingCubit.onCompanyBioChanged();
                             },
                             fillcolor:
                                 isDark
@@ -699,194 +492,420 @@ class _OrganizationBasicDetailScreen1State
                                       : AppColors.neutral05,
                             ),
                           ),
-                          if (state.manualOrgGeocodeLoading) ...[
-                            8.toVerticalSizedBox,
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppColors.primary01,
-                                  ),
-                                ),
-                                SizedBox(width: 10.widthMultiplier),
-                                Text(
-                                  'Finding location…',
-                                  style: CustomTextStyle.body4R(
+                          24.toVerticalSizedBox,
+                          // if (state.companyType.value !=
+                          //     kOrganizationTypeRealEstateAndPg) ...[
+                          Text(
+                            'Organization location',
+                            style: CustomTextStyle.body2B(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral07
+                                      : AppColors.neutral05,
+                            ),
+                          ),
+                          8.toVerticalSizedBox,
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  FocusScope.of(context).unfocus();
+                                  _orgPlaceFocusNode.requestFocus();
+                                },
+                                child: GooglePlaceAutoCompleteTextField(
+                                  focusNode: _orgPlaceFocusNode,
+                                  googleAPIKey: _googleMapsApiKey,
+                                  textEditingController:
+                                      state.orgPlaceController.value,
+                                  isCrossBtnShown: false,
+                                  countries: const ['in'],
+                                  debounceTime: 800,
+                                  isLatLngRequired: true,
+                                  maxLines: null,
+                                  itemBuilder: (
+                                    BuildContext context,
+                                    int index,
+                                    Prediction prediction,
+                                  ) {
+                                    return Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 12.widthMultiplier,
+                                        vertical: 10.heightMultiplier,
+                                      ),
+                                      child: Text(
+                                        prediction.description ?? '',
+                                        style: CustomTextStyle.body3R(
+                                          color:
+                                              isDark
+                                                  ? AppColors.neutral09
+                                                  : AppColors.neutral01,
+                                        ),
+                                        maxLines: null,
+                                        overflow: TextOverflow.visible,
+                                        softWrap: true,
+                                      ),
+                                    );
+                                  },
+                                  boxDecoration: BoxDecoration(
                                     color:
                                         isDark
-                                            ? AppColors.neutral05
-                                            : AppColors.neutral04,
+                                            ? AppColors.neutral01
+                                            : AppColors.neutral09,
+                                    borderRadius: BorderRadius.circular(
+                                      12.radiusMultiplier,
+                                    ),
+                                  ),
+                                  itemClick: (Prediction place) {
+                                    onboardingCubit.onOrgPlaceControllerChanged(
+                                      place.description ?? '',
+                                    );
+                                    FocusScope.of(context).unfocus();
+                                  },
+                                  getPlaceDetailWithLatLng: (place) {
+                                    final lat = double.tryParse(place.lat ?? '');
+                                    final lng = double.tryParse(place.lng ?? '');
+                                    final name = place.description;
+                                    if (lat == null || lng == null) {
+                                      return;
+                                    }
+                                    if (!_isOrgDetailWithinIndia(lat, lng)) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Please select a location within India.',
+                                          ),
+                                        ),
+                                      );
+                                      return;
+                                    }
+                                    onboardingCubit.onOrgLocationSelected(
+                                      LatLng(lat, lng),
+                                    );
+                                    onboardingCubit.onOrgPlaceControllerChanged(
+                                      name ?? '',
+                                    );
+                                    // Runs after itemClick's unfocus: the package fetches place
+                                    // details asynchronously and rebuilds the field, bringing the
+                                    // keyboard back. Dismiss once the frame settles. Tapping the
+                                    // field still reopens it as normal.
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      FocusManager.instance.primaryFocus?.unfocus();
+                                    });
+                                  },
+                                  inputDecoration: InputDecoration(
+                                    filled: true,
+                                    prefixIcon: Icon(
+                                      Icons.search,
+                                      color:
+                                          isDark
+                                              ? AppColors.neutral09
+                                              : AppColors.neutral01,
+                                      size: 22,
+                                    ),
+                                    fillColor:
+                                        isDark
+                                            ? AppColors.neutral01
+                                            : AppColors.neutral09,
+                                    hintText:
+                                        'Search place (e.g. Mysore Palace Mysore)',
+                                    hintMaxLines: 2,
+                                    hintStyle: CustomTextStyle.body3R(
+                                      color: AppColors.neutral05,
+                                    ),
+                                    contentPadding: EdgeInsets.all(
+                                      16.heightMultiplier,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        20.radiusMultiplier,
+                                      ),
+                                      borderSide: BorderSide(
+                                        color:
+                                            isDark
+                                                ? AppColors.neutral08
+                                                : AppColors.neutral03,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ],
+                              ),
+                              8.toVerticalSizedBox,
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: AppClickable(
+                                  onPressed: () async {
+                                    await onboardingCubit
+                                        .fillOrgSearchWithCurrentLocation();
+                                  },
+                                  child: Text(
+                                    'Fetch current location',
+                                    style: CustomTextStyle.body3M(
+                                      color: AppColors.primary01,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          8.toVerticalSizedBox,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Checkbox(
+                                value: _manualAddressEntryEnabled,
+                                activeColor: AppColors.primary01,
+                                onChanged: (value) {
+                                  setState(() {
+                                    _manualAddressEntryEnabled = value ?? false;
+                                    if (!_manualAddressEntryEnabled) {
+                                      _manualGeocodeDebounce?.cancel();
+                                    }
+                                  });
+                                },
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: EdgeInsets.only(
+                                    top: 16.heightMultiplier,
+                                  ),
+                                  child: Text(
+                                    'Place not in search? Enter address manually',
+                                    style: CustomTextStyle.body4R(
+                                      color:
+                                          isDark
+                                              ? AppColors.neutral09
+                                              : AppColors.neutral10,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_manualAddressEntryEnabled) ...[
+                            12.toVerticalSizedBox,
+                            CustomTextFieldWithLabel(
+                              controller: _manualOrgAddressController,
+                              contentPadding: EdgeInsets.all(16.heightMultiplier),
+                              disableBorder: true,
+                              hint:
+                                  'Enter your full address (area, city, PIN). We locate it in the background.',
+                              maxLines: 1,
+                              controllerTextStyle: CustomTextStyle.body2B(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral07
+                                        : AppColors.neutral05,
+                              ),
+                              onChanged: (_) {
+                                _scheduleManualAddressGeocode(onboardingCubit);
+                              },
+                              fillcolor:
+                                  isDark
+                                      ? AppColors.neutral01
+                                      : AppColors.neutral07,
+                              hintTextStyle: CustomTextStyle.body2B(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral07
+                                        : AppColors.neutral05,
+                              ),
                             ),
+                            if (state.manualOrgGeocodeLoading) ...[
+                              8.toVerticalSizedBox,
+                              Row(
+                                children: [
+                                  SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.primary01,
+                                    ),
+                                  ),
+                                  SizedBox(width: 10.widthMultiplier),
+                                  Text(
+                                    'Finding location…',
+                                    style: CustomTextStyle.body4R(
+                                      color:
+                                          isDark
+                                              ? AppColors.neutral05
+                                              : AppColors.neutral04,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
+                          8.toVerticalSizedBox,
+                          SizedBox(
+                            height: 300.heightMultiplier,
+                            width: double.infinity,
+                            child: _OrganizationOnboardingMap(
+                              position:
+                                  state.orgSelectedLocation ??
+                                  const LatLng(12.9629, 77.5775),
+                            ),
+                          ),
+                          8.toVerticalSizedBox,
+                          Text(
+                            'Your posts will be visible to users within a 20 km radius of your business location. Users who come within this 20 km range will also be able to see your posts',
+                            style: CustomTextStyle.body4R(
+                              color: AppColors.primary01,
+                            ),
+                          ),
+                          // ],
+                          // 24.toVerticalSizedBox,
+                          // CustomTextFieldWithLabel(
+                          //   controller: state.companyWebsiteUrl.value,
+                          //   contentPadding: EdgeInsets.all(16.heightMultiplier),
+                          //   disableBorder: true,
+                          //   hint: 'Organization Website Url',
+                          //   errorText: state.companyWebsiteUrl.error,
+
+                          //   onChanged: (value) {
+                          //     onboardingCubit.onCompanyWebSiteChanged();
+                          //   },
+                          //   fillcolor:
+                          //       isDark
+                          //           ? AppColors.neutral01
+                          //           : AppColors.neutral07,
+                          //   hintTextStyle: CustomTextStyle.body2B(
+                          //     color:
+                          //         isDark
+                          //             ? AppColors.neutral07
+                          //             : AppColors.neutral05,
+                          //   ),
+                          //   controllerTextStyle: CustomTextStyle.body2B(
+                          //     color:
+                          //         isDark
+                          //             ? AppColors.neutral07
+                          //             : AppColors.neutral05,
+                          //   ),
+                          // ),
+                          // 24.toVerticalSizedBox,
+                          // CustomTextFieldWithLabel(
+                          //   controller: state.companyContactPersonName.value,
+                          //   contentPadding: EdgeInsets.all(16.heightMultiplier),
+                          //   disableBorder: true,
+                          //   hint: 'Designation  Person Name',
+                          //   textCapitalization: TextCapitalization.words,
+
+                          //   onChanged: (value) {
+                          //     onboardingCubit.onContactPersonNameChnaged();
+                          //   },
+                          //   fillcolor:
+                          //       isDark
+                          //           ? AppColors.neutral01
+                          //           : AppColors.neutral07,
+                          //   hintTextStyle: CustomTextStyle.body2B(
+                          //     color:
+                          //         isDark
+                          //             ? AppColors.neutral07
+                          //             : AppColors.neutral05,
+                          //   ),
+                          //   controllerTextStyle: CustomTextStyle.body2B(
+                          //     color:
+                          //         isDark
+                          //             ? AppColors.neutral07
+                          //             : AppColors.neutral05,
+                          //   ),
+                          // ),
+
+                          // Padding(
+                          //   padding: EdgeInsets.symmetric(
+                          //     vertical: 24.heightMultiplier,
+                          //   ),
+                          //   child: AppDropdown(
+                          //     iconColor:
+                          //         isDark
+                          //             ? AppColors.neutral09
+                          //             : AppColors.neutral01,
+                          //     borderColor:
+                          //         isDark
+                          //             ? AppColors.neutral09
+                          //             : Colors.transparent,
+                          //     hintText: 'Designation Type',
+
+                          //     list: companyListIndex,
+                          //     selectedValue:
+                          //         state.designationType.value.isEmpty
+                          //             ? null
+                          //             : state.designationType.value,
+                          //     callback: (dynamic value) {
+                          //       onboardingCubit.designationTypeChnaged(value);
+                          //     },
+
+                          //     fillColor:
+                          //         isDark
+                          //             ? AppColors.neutral01
+                          //             : AppColors.neutral07,
+                          //     hintTextStyle: CustomTextStyle.body2B(
+                          //       color:
+                          //           isDark
+                          //               ? AppColors.neutral07
+                          //               : AppColors.neutral05,
+                          //     ),
+                          //   ),
+                          // ),
+                          24.toVerticalSizedBox,
                         ],
-                        8.toVerticalSizedBox,
-                        SizedBox(
-                          height: 300.heightMultiplier,
-                          width: double.infinity,
-                          child: _OrganizationOnboardingMap(
-                            position:
-                                state.orgSelectedLocation ??
-                                const LatLng(12.9629, 77.5775),
-                          ),
-                        ),
-                        8.toVerticalSizedBox,
-                        Text(
-                          'Your posts will be visible to users within a 20 km radius of your business location. Users who come within this 20 km range will also be able to see your posts',
-                          style: CustomTextStyle.body4R(
-                            color: AppColors.primary01,
-                          ),
-                        ),
-                        // ],
-                        // 24.toVerticalSizedBox,
-                        // CustomTextFieldWithLabel(
-                        //   controller: state.companyWebsiteUrl.value,
-                        //   contentPadding: EdgeInsets.all(16.heightMultiplier),
-                        //   disableBorder: true,
-                        //   hint: 'Organization Website Url',
-                        //   errorText: state.companyWebsiteUrl.error,
-
-                        //   onChanged: (value) {
-                        //     onboardingCubit.onCompanyWebSiteChanged();
-                        //   },
-                        //   fillcolor:
-                        //       isDark
-                        //           ? AppColors.neutral01
-                        //           : AppColors.neutral07,
-                        //   hintTextStyle: CustomTextStyle.body2B(
-                        //     color:
-                        //         isDark
-                        //             ? AppColors.neutral07
-                        //             : AppColors.neutral05,
-                        //   ),
-                        //   controllerTextStyle: CustomTextStyle.body2B(
-                        //     color:
-                        //         isDark
-                        //             ? AppColors.neutral07
-                        //             : AppColors.neutral05,
-                        //   ),
-                        // ),
-                        // 24.toVerticalSizedBox,
-                        // CustomTextFieldWithLabel(
-                        //   controller: state.companyContactPersonName.value,
-                        //   contentPadding: EdgeInsets.all(16.heightMultiplier),
-                        //   disableBorder: true,
-                        //   hint: 'Designation  Person Name',
-                        //   textCapitalization: TextCapitalization.words,
-
-                        //   onChanged: (value) {
-                        //     onboardingCubit.onContactPersonNameChnaged();
-                        //   },
-                        //   fillcolor:
-                        //       isDark
-                        //           ? AppColors.neutral01
-                        //           : AppColors.neutral07,
-                        //   hintTextStyle: CustomTextStyle.body2B(
-                        //     color:
-                        //         isDark
-                        //             ? AppColors.neutral07
-                        //             : AppColors.neutral05,
-                        //   ),
-                        //   controllerTextStyle: CustomTextStyle.body2B(
-                        //     color:
-                        //         isDark
-                        //             ? AppColors.neutral07
-                        //             : AppColors.neutral05,
-                        //   ),
-                        // ),
-
-                        // Padding(
-                        //   padding: EdgeInsets.symmetric(
-                        //     vertical: 24.heightMultiplier,
-                        //   ),
-                        //   child: AppDropdown(
-                        //     iconColor:
-                        //         isDark
-                        //             ? AppColors.neutral09
-                        //             : AppColors.neutral01,
-                        //     borderColor:
-                        //         isDark
-                        //             ? AppColors.neutral09
-                        //             : Colors.transparent,
-                        //     hintText: 'Designation Type',
-
-                        //     list: companyListIndex,
-                        //     selectedValue:
-                        //         state.designationType.value.isEmpty
-                        //             ? null
-                        //             : state.designationType.value,
-                        //     callback: (dynamic value) {
-                        //       onboardingCubit.designationTypeChnaged(value);
-                        //     },
-
-                        //     fillColor:
-                        //         isDark
-                        //             ? AppColors.neutral01
-                        //             : AppColors.neutral07,
-                        //     hintTextStyle: CustomTextStyle.body2B(
-                        //       color:
-                        //           isDark
-                        //               ? AppColors.neutral07
-                        //               : AppColors.neutral05,
-                        //     ),
-                        //   ),
-                        // ),
-                        24.toVerticalSizedBox,
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(
-                    top: 12.heightMultiplier,
-                    bottom: 12.heightMultiplier,
-                  ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: AppClickable(
-                      onPressed: _showVerifiedBadgeRequestDialog,
-                      child: Text(
-                        'To get a verified badge, tap here',
-                        style: CustomTextStyle.body4R(
-                          color: AppColors.primary01,
-                        ).copyWith(
-                          decorationColor: AppColors.primary01,
-                          fontWeight: FontWeight.w600,
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: 12.heightMultiplier,
+                      bottom: 12.heightMultiplier,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: AppClickable(
+                        onPressed: _showVerifiedBadgeRequestDialog,
+                        child: Text(
+                          'To get a verified badge, tap here',
+                          style: CustomTextStyle.body4R(
+                            color: AppColors.primary01,
+                          ).copyWith(
+                            decorationColor: AppColors.primary01,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                CustomButtonWidget(
-                  props: CustomButtonPropsModel(
-                    text: LocaleKeys.continues.tr(),
-                    isLoading: state.companyProfileApiStatus.isLoading,
-                    // Disable until an organization type is selected (default
-                    // index is -1, prevents sending type: 0) AND the handle is
-                    // confirmed available.
-                    isDisabled:
-                        state.companyTypeIndex < 0 ||
-                        state.nameAvailability != NameAvailability.available,
-                    onPressed: () {
-                      onboardingCubit.createCompanyProfile();
-                    },
-                    buttonType: ButtonType.primary,
-                    buttonSize: ButtonSize.large,
-                    radius: 24.radiusMultiplier,
-                    color: AppColors.secondary02,
-                    textStyle: CustomTextStyle.body2SemiBold(
-                      color: AppColors.neutral09,
+                  CustomButtonWidget(
+                    props: CustomButtonPropsModel(
+                      text: LocaleKeys.continues.tr(),
+                      isLoading: state.companyProfileApiStatus.isLoading,
+                      // Disable until an organization type is selected (default
+                      // index is -1, prevents sending type: 0) AND the handle is
+                      // confirmed available.
+                      // containAdultContent first: the picture is already
+                      // uploaded by the time the check returns, so this is
+                      // what stops it becoming the live profile photo.
+                      isDisabled:
+                          state.containAdultContent ||
+                          state.profilePhotoScanPending ||
+                          state.companyTypeIndex < 0 ||
+                          state.nameAvailability != NameAvailability.available,
+                      onPressed: () {
+                        onboardingCubit.createCompanyProfile();
+                      },
+                      buttonType: ButtonType.primary,
+                      buttonSize: ButtonSize.large,
+                      radius: 24.radiusMultiplier,
+                      color: AppColors.secondary02,
+                      textStyle: CustomTextStyle.body2SemiBold(
+                        color: AppColors.neutral09,
+                      ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

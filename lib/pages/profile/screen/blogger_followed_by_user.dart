@@ -76,57 +76,63 @@ class _BloggerFollowedByUserState extends State<BloggerFollowedByUser> {
           },
         ),
       ),
-      body: BlocBuilder<ProfileCubit, ProfileState>(
-        builder: (context, state) {
-          if (state.getBloggerFollowedUser.isLoading) {
-            return Center(child: GradientCircularProgressIndicator());
-          }
-          if (state.followedBloggerUser?.isEmpty == true ||
-              state.followedBloggerUser == null) {
-            return Padding(
-              padding: EdgeInsets.symmetric(vertical: 250.heightMultiplier),
-              child: Center(
-                child: EmptyDataWidget(title: "No Followed Blogger Found"),
-              ),
-            );
-          }
-          final followers =
-              state.followedBloggerUser ??
-              const <follow_model.BloggerFollowedByUser>[];
-          return ListView.separated(
-            controller: _scrollController,
-            padding: EdgeInsets.symmetric(
-              horizontal: 16.widthMultiplier,
-              vertical: 12.heightMultiplier,
-            ),
-            itemBuilder: (context, index) {
-              // Footer loader while the next page is being fetched.
-              if (index >= followers.length) {
-                return Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16.heightMultiplier),
-                  child: const Center(child: CircularProgressIndicator()),
-                );
-              }
-              return GestureDetector(
-                onTap: () {
-                  AppRoutes.appRouter.push(
-                    Routes.bloggerUserProfile,
-                    extra: followers[index].userId,
-                  );
-                },
-                child: userCard(
-                  profileImage: followers[index].profilePic,
-                  userName: followers[index].username,
-                  name: followers[index].fullName,
-                  userType: "Follower",
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ProfileCubit, ProfileState>(
+          builder: (context, state) {
+            if (state.getBloggerFollowedUser.isLoading) {
+              return Center(child: GradientCircularProgressIndicator());
+            }
+            if (state.followedBloggerUser?.isEmpty == true ||
+                state.followedBloggerUser == null) {
+              return Padding(
+                padding: EdgeInsets.symmetric(vertical: 250.heightMultiplier),
+                child: Center(
+                  child: EmptyDataWidget(title: "No Followed Blogger Found"),
                 ),
               );
-            },
-            separatorBuilder: (context, index) => const SizedBox.shrink(),
-            itemCount:
-                followers.length + (state.followersLoadingMore ? 1 : 0),
-          );
-        },
+            }
+            final followers =
+                state.followedBloggerUser ??
+                const <follow_model.BloggerFollowedByUser>[];
+            return ListView.separated(
+              controller: _scrollController,
+              padding: EdgeInsets.symmetric(
+                horizontal: 16.widthMultiplier,
+                vertical: 12.heightMultiplier,
+              ),
+              itemBuilder: (context, index) {
+                // Footer loader while the next page is being fetched.
+                if (index >= followers.length) {
+                  return Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16.heightMultiplier),
+                    child: const Center(child: CircularProgressIndicator()),
+                  );
+                }
+                return GestureDetector(
+                  onTap: () {
+                    AppRoutes.appRouter.push(
+                      Routes.bloggerUserProfile,
+                      extra: followers[index].userId,
+                    );
+                  },
+                  child: userCard(
+                    profileImage: followers[index].profilePic,
+                    userName: followers[index].username,
+                    name: followers[index].fullName,
+                    userType: "Follower",
+                  ),
+                );
+              },
+              separatorBuilder: (context, index) => const SizedBox.shrink(),
+              itemCount:
+                  followers.length + (state.followersLoadingMore ? 1 : 0),
+            );
+          },
+        ),
       ),
     );
   }

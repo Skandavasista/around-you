@@ -64,6 +64,15 @@ class CustomDrawer extends StatelessWidget {
                     AppRoutes.appRouter.push(Routes.myActivities);
                   },
                 ),
+                // Gives the Settings heading below the same breathing room the
+                // Activity heading gets from the spacer under the logo —
+                // without it Settings butts straight against this tile, which
+                // only carries 8px of bottom padding.
+                //
+                // Inside this block on purpose: organization and blogger
+                // accounts skip the whole Activity section, and Settings then
+                // follows the logo spacer directly, which is already correct.
+                16.toVerticalSizedBox,
               ],
 
               Padding(

@@ -67,191 +67,197 @@ class _BloggerProfileProfileState extends State<BloggerProfileProfile> {
         ),
         backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
       ),
-      body: BlocBuilder<ProfileCubit, ProfileState>(
-        builder: (context, state) {
-          if (state.apiStatus.isLoading) {
-            return const Center(child: GradientCircularProgressIndicator());
-          }
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ProfileCubit, ProfileState>(
+          builder: (context, state) {
+            if (state.apiStatus.isLoading) {
+              return const Center(child: GradientCircularProgressIndicator());
+            }
 
-          return SingleChildScrollView(
-            controller: _scrollController,
-            child: Column(
-              children: [
-                BloggerProfileUpperCard(),
+            return SingleChildScrollView(
+              controller: _scrollController,
+              child: Column(
+                children: [
+                  BloggerProfileUpperCard(),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text("Activity", style: CustomTextStyle.body2B()),
-                    ImageLoader.assetSvg(ImagePath.grid),
-                    4.toHorizontalSizedBox,
-                  ],
-                ),
-
-                12.toVerticalSizedBox,
-
-                Container(
-                  height: 98.heightMultiplier,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.black26 : AppColors.neutral09,
-                    border: Border(
-                      top: BorderSide(
-                        color:
-                            isDark
-                                ? AppColors.neutral02.withValues(alpha: 0.5)
-                                : AppColors.neutral07,
-                        width: 1.widthMultiplier,
-                      ),
-                      bottom: BorderSide(
-                        color:
-                            isDark
-                                ? AppColors.neutral02.withValues(alpha: 0.5)
-                                : AppColors.neutral07,
-                        width: 1.widthMultiplier,
-                      ),
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text("Activity", style: CustomTextStyle.body2B()),
+                      ImageLoader.assetSvg(ImagePath.grid),
+                      4.toHorizontalSizedBox,
+                    ],
                   ),
-                  child: CategoryTagsRow(
-                    isTraveledMode: false,
-                    tags: CategoryTagsRow.bloggerLabels,
-                    tagImageAssets: CategoryTagsRow.bloggerCategoryImages,
-                    isDark: isDark,
-                    selectedIndex: state.selectedIndex,
-                    onPressed: (int index) {
-                      context.read<ProfileCubit>().onSelectedCategory(
-                        selectedIndex: index,
-                        userId: widget.id,
-                        isBlogger: true,
-                      );
-                    },
-                  ),
-                ),
 
-                if (state.categoryApiStatus.isLoading)
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: 200.heightMultiplier,
+                  12.toVerticalSizedBox,
+
+                  Container(
+                    height: 98.heightMultiplier,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.black26 : AppColors.neutral09,
+                      border: Border(
+                        top: BorderSide(
+                          color:
+                              isDark
+                                  ? AppColors.neutral02.withValues(alpha: 0.5)
+                                  : AppColors.neutral07,
+                          width: 1.widthMultiplier,
+                        ),
+                        bottom: BorderSide(
+                          color:
+                              isDark
+                                  ? AppColors.neutral02.withValues(alpha: 0.5)
+                                  : AppColors.neutral07,
+                          width: 1.widthMultiplier,
+                        ),
+                      ),
                     ),
-                    child: const Center(
-                      child: GradientCircularProgressIndicator(),
-                    ),
-                  )
-                else if (state.userPostModel.isEmpty)
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: 200.heightMultiplier,
-                    ),
-                    child: const EmptyDataWidget(title: "No Post Found!"),
-                  )
-                else ...[
-                  ...List.generate(state.userPostModel.length, (index) {
-                    final post = state.userPostModel[index];
-
-                    return VisibilityDetector(
-                      key: Key(
-                          'blogger_post_${post.postId ?? index}'),
-
-                      /// 👇 SAME AUTOPLAY LOGIC AS HOMESCREEN
-                      onVisibilityChanged: (info) {
-                        final visible = info.visibleFraction * 100;
-
-                        if (visible > 80) {
-                          videoController?.play();
-                        } else {
-                          videoController?.pause();
-                        }
+                    child: CategoryTagsRow(
+                      isTraveledMode: false,
+                      tags: CategoryTagsRow.bloggerLabels,
+                      tagImageAssets: CategoryTagsRow.bloggerCategoryImages,
+                      isDark: isDark,
+                      selectedIndex: state.selectedIndex,
+                      onPressed: (int index) {
+                        context.read<ProfileCubit>().onSelectedCategory(
+                          selectedIndex: index,
+                          userId: widget.id,
+                          isBlogger: true,
+                        );
                       },
+                    ),
+                  ),
 
-                      child: CommonPostWidget(
-                        enableRouting: true,
-                        commonPostWidgetDetails: post,
-
-                        /// 👇 SAME CONTROLLER SETTER AS HOMESCREEN
-                        videoControllerSetter: (ctrl) {
-                          videoController = ctrl;
-                        },
-
-                        onBlock: () {
-                          context.read<ProfileCubit>().onBlockUser(
-                            bloggerId: post.userId ?? '',
-                            index: index,
-                            popFromTheScreen: true,
-                          );
-                          setState(() {});
-                        },
-
-                        onUpvote: () {
-                          final isUpvote = !(post.isUserUpVoted ?? false);
-
-                          context.read<ProfileCubit>().onLiked(
-                            index,
-                            post.postId ?? '',
-                            isUpvote,
-                          );
-
-                          context.read<ProfileCubit>().upVotedUserBlogsPost(
-                            post.postId ?? '',
-                            isUpvote,
-                          );
-
-                          setState(() {});
-                        },
-
-                        onSave: () {
-                          context.read<ProfileCubit>().onSaveUserPost(
-                            postId: post.postId ?? '',
-                            postType: 'blogger',
-                            index: index,
-                          );
-                          setState(() {});
-                        },
-
-                        onUnsave: () {
-                          context.read<ProfileCubit>().onUnsaveUserPost(
-                            postId: post.postId ?? '',
-                            index: index,
-                          );
-                          setState(() {});
-                        },
-
-                        onFollow: () {
-                          context.read<ProfileCubit>().followUser(
-                            bloggerId:
-                                state
-                                    .bloggerProfileModel
-                                    ?.profile
-                                    ?.firstOrNull
-                                    ?.bloggerId ??
-                                '',
-                            isFollow: true,
-                          );
-                          setState(() {});
-                        },
-
-                        onUnFollow: () {
-                          context.read<ProfileCubit>().followUser(
-                            bloggerId:
-                                state
-                                    .bloggerProfileModel
-                                    ?.profile
-                                    ?.firstOrNull
-                                    ?.bloggerId ??
-                                '',
-                            isFollow: false,
-                          );
-                          setState(() {});
-                        },
+                  if (state.categoryApiStatus.isLoading)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: 200.heightMultiplier,
                       ),
-                    );
-                  }),
-                ],
+                      child: const Center(
+                        child: GradientCircularProgressIndicator(),
+                      ),
+                    )
+                  else if (state.userPostModel.isEmpty)
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: 200.heightMultiplier,
+                      ),
+                      child: const EmptyDataWidget(title: "No Post Found!"),
+                    )
+                  else ...[
+                    ...List.generate(state.userPostModel.length, (index) {
+                      final post = state.userPostModel[index];
 
-                if (state.isLoadingMore)
-                  const Center(child: GradientCircularProgressIndicator()),
-              ],
-            ),
-          );
-        },
+                      return VisibilityDetector(
+                        key: Key(
+                            'blogger_post_${post.postId ?? index}'),
+
+                        /// 👇 SAME AUTOPLAY LOGIC AS HOMESCREEN
+                        onVisibilityChanged: (info) {
+                          final visible = info.visibleFraction * 100;
+
+                          if (visible > 80) {
+                            videoController?.play();
+                          } else {
+                            videoController?.pause();
+                          }
+                        },
+
+                        child: CommonPostWidget(
+                          enableRouting: true,
+                          commonPostWidgetDetails: post,
+
+                          /// 👇 SAME CONTROLLER SETTER AS HOMESCREEN
+                          videoControllerSetter: (ctrl) {
+                            videoController = ctrl;
+                          },
+
+                          onBlock: () {
+                            context.read<ProfileCubit>().onBlockUser(
+                              bloggerId: post.userId ?? '',
+                              index: index,
+                              popFromTheScreen: true,
+                            );
+                            setState(() {});
+                          },
+
+                          onUpvote: () {
+                            final isUpvote = !(post.isUserUpVoted ?? false);
+
+                            context.read<ProfileCubit>().onLiked(
+                              index,
+                              post.postId ?? '',
+                              isUpvote,
+                            );
+
+                            context.read<ProfileCubit>().upVotedUserBlogsPost(
+                              post.postId ?? '',
+                              isUpvote,
+                            );
+
+                            setState(() {});
+                          },
+
+                          onSave: () {
+                            context.read<ProfileCubit>().onSaveUserPost(
+                              postId: post.postId ?? '',
+                              postType: 'blogger',
+                              index: index,
+                            );
+                            setState(() {});
+                          },
+
+                          onUnsave: () {
+                            context.read<ProfileCubit>().onUnsaveUserPost(
+                              postId: post.postId ?? '',
+                              index: index,
+                            );
+                            setState(() {});
+                          },
+
+                          onFollow: () {
+                            context.read<ProfileCubit>().followUser(
+                              bloggerId:
+                                  state
+                                      .bloggerProfileModel
+                                      ?.profile
+                                      ?.firstOrNull
+                                      ?.bloggerId ??
+                                  '',
+                              isFollow: true,
+                            );
+                            setState(() {});
+                          },
+
+                          onUnFollow: () {
+                            context.read<ProfileCubit>().followUser(
+                              bloggerId:
+                                  state
+                                      .bloggerProfileModel
+                                      ?.profile
+                                      ?.firstOrNull
+                                      ?.bloggerId ??
+                                  '',
+                              isFollow: false,
+                            );
+                            setState(() {});
+                          },
+                        ),
+                      );
+                    }),
+                  ],
+
+                  if (state.isLoadingMore)
+                    const Center(child: GradientCircularProgressIndicator()),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }

@@ -26,28 +26,34 @@ class SuccessScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            //----------ANIMATION
-            ImageLoader.lottie(
-              '',
-              height: 125.heightMultiplier,
-              width: 125.widthMultiplier,
-            ),
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              //----------ANIMATION
+              ImageLoader.lottie(
+                '',
+                height: 125.heightMultiplier,
+                width: 125.widthMultiplier,
+              ),
 
-            //------------TITLE
-            Text(param?.title ?? '', style: CustomTextStyle.heading2R()),
-            20.toVerticalSizedBox,
+              //------------TITLE
+              Text(param?.title ?? '', style: CustomTextStyle.heading2R()),
+              20.toVerticalSizedBox,
 
-            //-------------SUBTITLE
-            Text(
-              param?.subTitle ?? '',
-              style: CustomTextStyle.heading4R(color: AppColors.neutral04),
-              textAlign: TextAlign.center,
-            ),
-          ],
+              //-------------SUBTITLE
+              Text(
+                param?.subTitle ?? '',
+                style: CustomTextStyle.heading4R(color: AppColors.neutral04),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
       bottomNavigationBar: Padding(

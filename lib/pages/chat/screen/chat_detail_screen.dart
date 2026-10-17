@@ -3,6 +3,7 @@ import 'package:around_you/core/api_client/api_client.dart';
 import 'package:around_you/pages/chat/domain/chat_cubit.dart';
 import 'package:around_you/pages/chat/domain/chat_state.dart';
 import 'package:around_you/pages/chat/model/chat_guard_model.dart';
+import 'package:around_you/pages/chat/screen/widget/block_user_action.dart';
 import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/shared/extensions/common_extentions.dart';
@@ -58,6 +59,31 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
   /// The verdict for THIS thread. activeChatGuard is shared state, so a
   /// verdict left over from another peer must not be applied here.
+  /// Guards against a second tap while the first block is still in flight.
+  bool _blocking = false;
+
+  /// Confirms, blocks, then leaves the thread.
+  ///
+  /// The dialog, the API call and the snackbar live in BlockUserAction because
+  /// a long press on an inbox row offers the same thing — two copies of
+  /// safety-critical wording would eventually disagree.
+  Future<void> _confirmBlock() async {
+    if (_blocking) return;
+    _blocking = true;
+    try {
+      final blocked = await BlockUserAction.confirmAndBlock(
+        context,
+        otherUserId: widget.parms.otherUserId,
+        otherUserName: widget.parms.otherUserName,
+      );
+      if (!blocked || !mounted) return;
+      // The thread is now unusable, so do not leave the user sitting in it.
+      if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+    } finally {
+      _blocking = false;
+    }
+  }
+
   ChatGuardResult? _guardFor(ChatState state) {
     final guard = state.activeChatGuard;
     if (guard == null) return null;
@@ -235,6 +261,52 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
             );
           },
         ),
+        actions: [
+          BlocBuilder<ChatCubit, ChatState>(
+            builder: (context, state) {
+              // Nothing to block in a thread with yourself, and a deleted
+              // account cannot be blocked either — the guard already closes
+              // the composer in both cases.
+              final reason = _guardFor(state)?.reason;
+              if (reason == ChatGuardReason.self ||
+                  reason == ChatGuardReason.deleted) {
+                return const SizedBox.shrink();
+              }
+              return PopupMenuButton<String>(
+                icon: Icon(
+                  Icons.more_vert,
+                  color: isDark ? AppColors.neutral09 : AppColors.neutral01,
+                ),
+                color: isDark ? AppColors.neutral01 : AppColors.neutral09,
+                onSelected: (value) {
+                  if (value == 'block') _confirmBlock();
+                },
+                itemBuilder:
+                    (context) => [
+                      PopupMenuItem<String>(
+                        value: 'block',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.block,
+                              size: 18.widthMultiplier,
+                              color: AppColors.semantic01,
+                            ),
+                            8.toHorizontalSizedBox,
+                            Text(
+                              'Block',
+                              style: CustomTextStyle.body2M(
+                                color: AppColors.semantic01,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+              );
+            },
+          ),
+        ],
         elevation: 0,
         bottom: PreferredSize(
           preferredSize: Size.fromHeight(1),
@@ -245,64 +317,71 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         ),
       ),
 
-      body: BlocConsumer<ChatCubit, ChatState>(
-        listener: (context, state) {
-          // Update chat controller when messages change
-          if (state.messagesLoading == ApiStatus.success) {
-            _updateChatController(state.messages);
-          }
-        },
-        builder: (context, state) {
-          if (state.messagesLoading == ApiStatus.loading) {
-            return Center(
-              child: CircularProgressIndicator(color: AppColors.primary01),
-            );
-          }
-
-          final guard = _guardFor(state);
-          final barred = guard != null && !guard.allowed;
-
-          return Chat(
-            backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
-            chatController: _chatController,
-            currentUserId: state.currentUserId,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.neutral01 : AppColors.neutral09,
-            ),
-            timeFormat: DateFormat('hh:mm a'),
-            // History stays readable when barred; only the composer is
-            // replaced, so the notice sits where the input would be.
-            builders:
-                barred
-                    ? Builders(
-                      composerBuilder:
-                          (context) => _barredNotice(guard, isDark),
-                    )
-                    : null,
-            onMessageSend: (text) {
-              chatCubit.sendMessage(
-                chatId: widget.parms.chatId,
-                text: text,
-                otherUserId: widget.parms.otherUserId,
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocConsumer<ChatCubit, ChatState>(
+          listener: (context, state) {
+            // Update chat controller when messages change
+            if (state.messagesLoading == ApiStatus.success) {
+              _updateChatController(state.messages);
+            }
+          },
+          builder: (context, state) {
+            if (state.messagesLoading == ApiStatus.loading) {
+              return Center(
+                child: CircularProgressIndicator(color: AppColors.primary01),
               );
-            },
-            resolveUser: (String userId) async {
-              if (userId == state.currentUserId) {
-                return User(id: userId, name: 'You');
-              } else {
-                return User(
-                  id: userId,
-                  name: widget.parms.otherUserName,
-                  imageSource:
-                      widget.parms.otherUserPhoto.isNotEmpty
-                          ? widget.parms.otherUserPhoto
-                          : null,
+            }
+
+            final guard = _guardFor(state);
+            final barred = guard != null && !guard.allowed;
+
+            return Chat(
+              backgroundColor:
+                  isDark ? AppColors.neutral01 : AppColors.neutral09,
+              chatController: _chatController,
+              currentUserId: state.currentUserId,
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.neutral01 : AppColors.neutral09,
+              ),
+              timeFormat: DateFormat('hh:mm a'),
+              // History stays readable when barred; only the composer is
+              // replaced, so the notice sits where the input would be.
+              builders:
+                  barred
+                      ? Builders(
+                        composerBuilder:
+                            (context) => _barredNotice(guard, isDark),
+                      )
+                      : null,
+              onMessageSend: (text) {
+                chatCubit.sendMessage(
+                  chatId: widget.parms.chatId,
+                  text: text,
+                  otherUserId: widget.parms.otherUserId,
                 );
-              }
-            },
-            theme: CustomChatTheme.theme,
-          );
-        },
+              },
+              resolveUser: (String userId) async {
+                if (userId == state.currentUserId) {
+                  return User(id: userId, name: 'You');
+                } else {
+                  return User(
+                    id: userId,
+                    name: widget.parms.otherUserName,
+                    imageSource:
+                        widget.parms.otherUserPhoto.isNotEmpty
+                            ? widget.parms.otherUserPhoto
+                            : null,
+                  );
+                }
+              },
+              theme: CustomChatTheme.theme,
+            );
+          },
+        ),
       ),
     );
   }

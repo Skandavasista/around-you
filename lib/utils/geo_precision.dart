@@ -1,10 +1,10 @@
 /// How many decimal places a coordinate is sent to the API with.
 ///
-/// Seven places is roughly 1.1 cm at the equator, far finer than consumer GPS
-/// can resolve — a good fix is accurate to a few metres. Sending a raw `double`
-/// meant up to 15 places went out, so everything past the seventh was
-/// floating-point noise dressed up as precision.
-const int coordinateDecimals = 7;
+/// Five places is roughly 1.1 m at the equator — still finer than a consumer
+/// GPS fix, which is good to a few metres at best. Sending a raw `double`
+/// meant up to 15 places went out, so everything past this is floating-point
+/// noise dressed up as precision.
+const int coordinateDecimals = 5;
 
 /// Rounding applied to every latitude and longitude leaving the app.
 ///
@@ -21,8 +21,8 @@ extension CoordinatePrecision on double? {
   /// takes latitude and longitude as JSON numbers — handing it a string would
   /// change the request shape.
   ///
-  /// Values already shorter than seven places come back unchanged: 12.9629
-  /// stays 12.9629, not 12.9629000.
+  /// Values already shorter than five places come back unchanged: 12.9629
+  /// stays 12.9629, not 12.96290.
   double? get asApiCoordinate {
     final value = this;
     if (value == null) return null;

@@ -1,5 +1,5 @@
 # Uncomment this line to define a global platform for your project
-platform :ios, '14.0'
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -39,5 +39,39 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+
+    # Raise every pod to the app's own minimum.
+    #
+    # flutter_additional_ios_build_settings only lifts a pod to Flutter's
+    # minimum, which is below 15.0, so pods whose podspecs still declare 9.0
+    # through 14.0 came through unchanged and Xcode warned about each one.
+    #
+    # Only ever raises: a pod that already requires more than 15.0 keeps its
+    # own value rather than being silently downgraded.
+    target.build_configurations.each do |config|
+      current = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f
+      if current < 15.0
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+      end
+    end
+  end
+
+  # Keep library evolution out of the app target.
+  #
+  # IosAwnCore (a dependency of awesome_notifications) builds with
+  # BUILD_LIBRARY_FOR_DISTRIBUTION = YES, and CocoaPods copies that into the
+  # aggregate Pods-Runner xcconfig. Flutter's Debug/Release.xcconfig #include
+  # that file, so Runner inherits it — and Runner has a bridging header. Swift
+  # then emits a module interface and fails with "Using bridging headers with
+  # module interfaces is unsupported".
+  #
+  # Stripped from the aggregate configs only: each pod target keeps whatever
+  # its own podspec asked for, so IosAwnCore still builds its way.
+  installer.aggregate_targets.each do |aggregate|
+    aggregate.xcconfigs.each do |name, xcconfig|
+      next unless xcconfig.attributes.key?('BUILD_LIBRARY_FOR_DISTRIBUTION')
+      xcconfig.attributes.delete('BUILD_LIBRARY_FOR_DISTRIBUTION')
+      xcconfig.save_as(aggregate.xcconfig_path(name))
+    end
   end
 end

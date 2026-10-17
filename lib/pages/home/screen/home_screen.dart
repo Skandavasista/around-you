@@ -181,7 +181,13 @@ class _HomeScreenState extends State<HomeScreen>
           if (state.getUserType.isLoading) {
             return Scaffold(
               backgroundColor: screenBackgroundColor,
-              body: const Center(child: GradientCircularProgressIndicator()),
+              body: SafeArea(
+                // Bottom inset only: keeps anything pinned to the bottom - a Continue
+                // button, an input bar, a sign-in link - clear of the system navigation
+                // bar. top is false because the top inset is already handled.
+                top: false,
+                child: const Center(child: GradientCircularProgressIndicator()),
+              ),
             );
           }
           return Scaffold(
@@ -237,778 +243,820 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     )
                     : SizedBox(),
-            body:
-                state.turnedOnTravelMode
-                    ? Container(
-                      decoration: BoxDecoration(
-                        gradient:
-                            state.turnedOnTravelMode
-                                ? AppGradients.blueGradient
-                                : LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    AppColors.secondary01,
-                                    AppColors.secondary01,
+            body: SafeArea(
+              // Bottom inset only: keeps anything pinned to the bottom - a Continue
+              // button, an input bar, a sign-in link - clear of the system navigation
+              // bar. top is false because the top inset is already handled.
+              top: false,
+              child:
+                  state.turnedOnTravelMode
+                      ? Container(
+                        decoration: BoxDecoration(
+                          gradient:
+                              state.turnedOnTravelMode
+                                  ? AppGradients.blueGradient
+                                  : LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      AppColors.secondary01,
+                                      AppColors.secondary01,
 
-                                    AppColors.neutral10,
-                                  ],
-                                ),
-                      ),
-                      child: Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Image.asset(ImagePath.travel),
-                            12.toVerticalSizedBox,
-                            RichText(
-                              text: TextSpan(
-                                text: LocaleKeys.around.tr(),
-                                style: CustomTextStyle.heading2B(
-                                  color:
-                                      isdark
-                                          ? AppColors.neutral09
-                                          : AppColors.neutral10,
-                                ),
-                                children: [
-                                  TextSpan(
-                                    text: ' ${LocaleKeys.you.tr()}',
-                                    style: CustomTextStyle.heading2B(
-                                      color: AppColors.primary01,
-                                    ),
+                                      AppColors.neutral10,
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ),
-                          ],
                         ),
-                      ),
-                    )
-                    : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // if (state.userType != UserType.user ||
-                        //     state.secondaryUserType != UserType.user)
-                        //   Row(
-                        //     children: [
-                        //       16.toHorizontalSizedBox,
-                        //       Text(
-                        //         "Sort By",
-                        //         style: CustomTextStyle.body2B(
-                        //           color:
-                        //               isDark ? AppColors.neutral09 : AppColors.neutral05,
-                        //         ),
-                        //       ),
-                        //       8.toHorizontalSizedBox,
-                        //       SizedBox(
-                        //         width: 160.widthMultiplier,
-                        //         child: AppDropdown(
-                        //           fillColor: Colors.transparent,
-                        //           list: type,
-                        //           callback: (dynamic value) {
-                        //             homeCubit.onTabIndex(type.indexOf(value));
-                        //           },
-                        //           selectedValue: type[state.tabIndex],
-                        //         ),
-                        //       ),
-                        //     ],
-                        //   ),
-                        // if (state.userType == UserType.user &&
-                        //     state.secondaryUserType == UserType.user)
-                        Container(
-                          decoration: BoxDecoration(
-                            gradient:
-                                state.isTraveledMode
-                                    ? LinearGradient(
-                                      colors: [
-                                        const Color(0XFF005610), // first color
-                                        const Color(0XFF0C0000), // second color
-                                      ],
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                    )
-                                    : isdark
-                                    ? LinearGradient(
-                                      colors: [
-                                        screenBackgroundColor,
-                                        screenBackgroundColor,
-                                      ],
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                    )
-                                    : null,
-                          ),
+                        child: Center(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              if (state.userType != UserType.user) ...[
-                                Row(
+                              // Was Image.asset(ImagePath.travel) — a 231 KB
+                              // GIF. The Lottie is 14 KB, animates smoothly and
+                              // stays sharp at any size. Sized explicitly
+                              // because the artboard is 512x512 and would
+                              // otherwise take the full width of the splash.
+                              ImageLoader.lottie(
+                                ImagePath.travelLottie,
+                                height: 220.heightMultiplier,
+                                width: 220.widthMultiplier,
+                                fit: BoxFit.contain,
+                              ),
+                              12.toVerticalSizedBox,
+                              RichText(
+                                text: TextSpan(
+                                  text: LocaleKeys.around.tr(),
+                                  style: CustomTextStyle.heading2B(
+                                    color:
+                                        isdark
+                                            ? AppColors.neutral09
+                                            : AppColors.neutral10,
+                                  ),
                                   children: [
-                                    Container(
-                                      margin: EdgeInsets.only(
-                                        left: 8.widthMultiplier,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Color(0xFF32A61A),
-                                        borderRadius: BorderRadius.circular(
-                                          16.radiusMultiplier,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          16.toHorizontalSizedBox,
-                                          Text(
-                                            "Sort By -",
-                                            style: CustomTextStyle.body2B(
-                                              color: AppColors.neutral01,
-                                            ),
-                                          ),
-                                          8.toHorizontalSizedBox,
-                                          SizedBox(
-                                            width: 160.widthMultiplier,
-                                            child: AppDropdown(
-                                              icon: ImagePath.dropDown,
-                                              titleTextStyle:
-                                                  CustomTextStyle.body3M(
-                                                    color: AppColors.neutral02,
-                                                  ),
-                                              borderColor: Colors.transparent,
-                                              fillColor: Colors.transparent,
-                                              list: type,
-                                              callback: (dynamic value) {
-                                                homeCubit.onTabIndex(
-                                                  type.indexOf(value),
-                                                );
-                                              },
-                                              selectedValue:
-                                                  type[state.tabIndex],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    8.toHorizontalSizedBox,
-                                    Container(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 10.widthMultiplier,
-                                        vertical: 8.heightMultiplier,
-                                      ),
-                                      // Both the fill and the label were
-                                      // hardcoded to neutral09 (pure white).
-                                      // In light mode that put white text on
-                                      // a 15%-white chip over a light
-                                      // background — invisible. Dark mode was
-                                      // fine, so the colour has to follow the
-                                      // theme. This row is org/blogger only,
-                                      // and travel mode is user-only, so
-                                      // there is no green header to contend
-                                      // with here.
-                                      decoration: BoxDecoration(
-                                        color: (isdark
-                                                ? AppColors.neutral09
-                                                : AppColors.neutral01)
-                                            .withValues(alpha: 0.15),
-                                        borderRadius: BorderRadius.circular(
-                                          12.radiusMultiplier,
-                                        ),
-                                      ),
-                                      child: Text(
-                                        state.totalPostsCountApiStatus ==
-                                                ApiStatus.loading
-                                            ? 'Posts: ...'
-                                            : 'Posts: ${state.totalPostsCount ?? 0}',
-                                        style: CustomTextStyle.body3M(
-                                          color:
-                                              isdark
-                                                  ? AppColors.neutral09
-                                                  : AppColors.neutral01,
-                                        ),
+                                    TextSpan(
+                                      text: ' ${LocaleKeys.you.tr()}',
+                                      style: CustomTextStyle.heading2B(
+                                        color: AppColors.primary01,
                                       ),
                                     ),
                                   ],
                                 ),
-                              ] else ...[
-                                ColoredBox(
-                                  color:
-                                      state.isTraveledMode
-                                          ? Colors.transparent
-                                          : isdark
-                                          ? Colors.black26
-                                          : AppColors.neutral09,
-                                  child: SizedBox(
-                                    height: 38.heightMultiplier,
-                                    child: TabBar(
-                                      padding: EdgeInsets.zero,
-                                      isScrollable: false,
-                                      onTap: (value) {
-                                        homeCubit.onTabIndex(value);
-                                      },
-                                      controller: _tabController,
-                                      tabs: List.generate(tabList.length, (
-                                        index,
-                                      ) {
-                                        return Tab(child: Text(tabList[index]));
-                                      }),
-                                      splashFactory: InkSplash.splashFactory,
-                                      unselectedLabelColor:
-                                          state.isTraveledMode
-                                              ? AppColors.neutral09
-                                              : (isdark
-                                                  ? AppColors.neutral06
-                                                  : AppColors.neutral05),
-                                      unselectedLabelStyle:
-                                          CustomTextStyle.phuduBold().copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 11.textMultiplier,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // if (state.userType != UserType.user ||
+                          //     state.secondaryUserType != UserType.user)
+                          //   Row(
+                          //     children: [
+                          //       16.toHorizontalSizedBox,
+                          //       Text(
+                          //         "Sort By",
+                          //         style: CustomTextStyle.body2B(
+                          //           color:
+                          //               isDark ? AppColors.neutral09 : AppColors.neutral05,
+                          //         ),
+                          //       ),
+                          //       8.toHorizontalSizedBox,
+                          //       SizedBox(
+                          //         width: 160.widthMultiplier,
+                          //         child: AppDropdown(
+                          //           fillColor: Colors.transparent,
+                          //           list: type,
+                          //           callback: (dynamic value) {
+                          //             homeCubit.onTabIndex(type.indexOf(value));
+                          //           },
+                          //           selectedValue: type[state.tabIndex],
+                          //         ),
+                          //       ),
+                          //     ],
+                          //   ),
+                          // if (state.userType == UserType.user &&
+                          //     state.secondaryUserType == UserType.user)
+                          Container(
+                            decoration: BoxDecoration(
+                              gradient:
+                                  state.isTraveledMode
+                                      ? LinearGradient(
+                                        colors: [
+                                          const Color(
+                                            0XFF005610,
+                                          ), // first color
+                                          const Color(
+                                            0XFF0C0000,
+                                          ), // second color
+                                        ],
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                      )
+                                      : isdark
+                                      ? LinearGradient(
+                                        colors: [
+                                          screenBackgroundColor,
+                                          screenBackgroundColor,
+                                        ],
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                      )
+                                      : null,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (state.userType != UserType.user) ...[
+                                  Row(
+                                    children: [
+                                      Container(
+                                        margin: EdgeInsets.only(
+                                          left: 8.widthMultiplier,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Color(0xFF32A61A),
+                                          borderRadius: BorderRadius.circular(
+                                            16.radiusMultiplier,
                                           ),
-                                      labelStyle: CustomTextStyle.phuduBold()
-                                          .copyWith(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 12.textMultiplier,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            16.toHorizontalSizedBox,
+                                            Text(
+                                              "Sort By -",
+                                              style: CustomTextStyle.body2B(
+                                                color: AppColors.neutral01,
+                                              ),
+                                            ),
+                                            8.toHorizontalSizedBox,
+                                            SizedBox(
+                                              width: 160.widthMultiplier,
+                                              child: AppDropdown(
+                                                icon: ImagePath.dropDown,
+                                                titleTextStyle:
+                                                    CustomTextStyle.body3M(
+                                                      color:
+                                                          AppColors.neutral02,
+                                                    ),
+                                                borderColor: Colors.transparent,
+                                                fillColor: Colors.transparent,
+                                                list: type,
+                                                callback: (dynamic value) {
+                                                  homeCubit.onTabIndex(
+                                                    type.indexOf(value),
+                                                  );
+                                                },
+                                                selectedValue:
+                                                    type[state.tabIndex],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      8.toHorizontalSizedBox,
+                                      Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 10.widthMultiplier,
+                                          vertical: 8.heightMultiplier,
+                                        ),
+                                        // Both the fill and the label were
+                                        // hardcoded to neutral09 (pure white).
+                                        // In light mode that put white text on
+                                        // a 15%-white chip over a light
+                                        // background — invisible. Dark mode was
+                                        // fine, so the colour has to follow the
+                                        // theme. This row is org/blogger only,
+                                        // and travel mode is user-only, so
+                                        // there is no green header to contend
+                                        // with here.
+                                        decoration: BoxDecoration(
+                                          color: (isdark
+                                                  ? AppColors.neutral09
+                                                  : AppColors.neutral01)
+                                              .withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(
+                                            12.radiusMultiplier,
                                           ),
-                                      labelColor:
-                                          state.isTraveledMode
-                                              ? Color(0XFF05B125)
-                                              : Color(0XFF32b526),
-                                      indicatorColor:
-                                          state.isTraveledMode
-                                              ? AppColors.neutral09
-                                              : Color(0XFF32b526),
-                                      indicatorSize: TabBarIndicatorSize.tab,
-                                      indicatorWeight: 1.5.widthMultiplier,
-                                      dividerColor:
-                                          state.isTraveledMode
-                                              ? AppColors.neutral01
-                                              : (isdark
-                                                  ? AppColors.neutral02
-                                                      .withValues(alpha: 0.7)
-                                                  : AppColors.neutral06),
-                                    ),
+                                        ),
+                                        child: Text(
+                                          state.totalPostsCountApiStatus ==
+                                                  ApiStatus.loading
+                                              ? 'Posts: ...'
+                                              : 'Posts: ${state.totalPostsCount ?? 0}',
+                                          style: CustomTextStyle.body3M(
+                                            color:
+                                                isdark
+                                                    ? AppColors.neutral09
+                                                    : AppColors.neutral01,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                              ],
-                              2.toVerticalSizedBox,
-                              if (widget.callApi &&
-                                  state.userType == UserType.organization &&
-                                  state.orgVerifiedApiStatus ==
-                                      ApiStatus.success &&
-                                  state.orgIsVerified == false) ...[
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8.widthMultiplier,
-                                  ),
-                                  child: OrganizationGetVerifiedBanner(
-                                    isDark: isdark,
-                                    onVerifyNow: () {
-                                      final profiles =
-                                          state
-                                              .organizationProfileModel
-                                              ?.profile;
-                                      final p =
-                                          (profiles != null &&
-                                                  profiles.isNotEmpty)
-                                              ? profiles.first
-                                              : null;
-                                      OrganizationVerificationDialogs.showVerifiedBadgeRequestDialog(
-                                        context,
-                                        orgName: p?.organizationName ?? '',
-                                        handle: p?.organizationHandle ?? '',
-                                        email: p?.emailAddress ?? '',
-                                      );
-                                    },
-                                  ),
-                                ),
-                                10.toVerticalSizedBox,
-                              ],
-                              // Blogger equivalent of the organization banner
-                              // above, gated the same way: only once the status
-                              // call has succeeded and come back false, so it
-                              // cannot flash before the answer is known.
-                              if (widget.callApi &&
-                                  state.userType == UserType.blogger &&
-                                  state.blogVerifiedApiStatus ==
-                                      ApiStatus.success &&
-                                  state.blogIsVerified == false) ...[
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8.widthMultiplier,
-                                  ),
-                                  // Same card as organizations use; its copy
-                                  // ("Get Verified" / "Boost your visibility in
-                                  // Around You AI") applies unchanged.
-                                  child: OrganizationGetVerifiedBanner(
-                                    isDark: isdark,
-                                    onVerifyNow: () {
-                                      final b =
-                                          state
-                                              .bloggersProfileModel
-                                              ?.profile
-                                              .firstOrNull;
-                                      BloggerVerificationDialogs.showVerifiedBadgeRequestDialog(
-                                        context,
-                                        bloggerName: b?.bloggerName ?? '',
-                                        handle: b?.bloggerHandle ?? '',
-                                        email: b?.bloggerMail ?? '',
-                                      );
-                                    },
-                                  ),
-                                ),
-                                10.toVerticalSizedBox,
-                              ],
-                              if (state.userType != UserType.organization) ...[
-                                Container(
-                                  height: 98.heightMultiplier,
-                                  decoration: BoxDecoration(
+                                ] else ...[
+                                  ColoredBox(
                                     color:
                                         state.isTraveledMode
                                             ? Colors.transparent
                                             : isdark
                                             ? Colors.black26
                                             : AppColors.neutral09,
-                                    border: Border(
-                                      bottom: BorderSide(
-                                        color:
-                                            isdark
-                                                ? AppColors.neutral02
-                                                    .withValues(alpha: 0.5)
-                                                : AppColors.neutral07,
-                                        width: 1.widthMultiplier,
-                                      ),
-                                      top: BorderSide(
-                                        color:
-                                            isdark
-                                                ? AppColors.neutral02
-                                                    .withValues(alpha: 0.5)
-                                                : AppColors.neutral07,
-                                        width: 1.widthMultiplier,
+                                    child: SizedBox(
+                                      height: 38.heightMultiplier,
+                                      child: TabBar(
+                                        padding: EdgeInsets.zero,
+                                        isScrollable: false,
+                                        onTap: (value) {
+                                          homeCubit.onTabIndex(value);
+                                        },
+                                        controller: _tabController,
+                                        tabs: List.generate(tabList.length, (
+                                          index,
+                                        ) {
+                                          return Tab(
+                                            child: Text(tabList[index]),
+                                          );
+                                        }),
+                                        splashFactory: InkSplash.splashFactory,
+                                        unselectedLabelColor:
+                                            state.isTraveledMode
+                                                ? AppColors.neutral09
+                                                : (isdark
+                                                    ? AppColors.neutral06
+                                                    : AppColors.neutral05),
+                                        unselectedLabelStyle:
+                                            CustomTextStyle.phuduBold()
+                                                .copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 11.textMultiplier,
+                                                ),
+                                        labelStyle: CustomTextStyle.phuduBold()
+                                            .copyWith(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12.textMultiplier,
+                                            ),
+                                        labelColor:
+                                            state.isTraveledMode
+                                                ? Color(0XFF05B125)
+                                                : Color(0XFF32b526),
+                                        indicatorColor:
+                                            state.isTraveledMode
+                                                ? AppColors.neutral09
+                                                : Color(0XFF32b526),
+                                        indicatorSize: TabBarIndicatorSize.tab,
+                                        indicatorWeight: 1.5.widthMultiplier,
+                                        dividerColor:
+                                            state.isTraveledMode
+                                                ? AppColors.neutral01
+                                                : (isdark
+                                                    ? AppColors.neutral02
+                                                        .withValues(alpha: 0.7)
+                                                    : AppColors.neutral06),
                                       ),
                                     ),
                                   ),
-                                  child: tags(
-                                    isTraveledMode: state.isTraveledMode,
-                                    tags: [
-                                      if (state.secondaryUserType ==
-                                              UserType.organization ||
-                                          state.userType ==
-                                              UserType.organization) ...[
-                                        "All",
-                                        'Shopping and Lifestyle',
-                                        'Food and Beverage',
-                                        'Health and Beauty',
-                                        'Home and Livings',
-                                        'Education and Training',
-                                        'Real Estate and PG',
-                                        'Automotive',
-                                        'Technology and IT',
-                                        'Travel and Tourism',
-                                        'Sports and Outdoor',
-                                        'Arts and Entertainment',
-                                        'Pet Care and Animal Care',
-                                        'Non - Profit and Community',
-                                        'Events and Exhibitions',
-                                        'Fitness and Recreation',
-
-                                        'Others',
-                                      ] else if (state.secondaryUserType ==
-                                              UserType.blogger ||
-                                          state.userType ==
-                                              UserType.blogger) ...[
-                                        "All",
-                                        'Restaurant and Hotel',
-                                        'Fast Food and Street Food',
-                                        'Travel',
-                                        'Fashion and Apparel',
-                                        'Cafe and Parlours',
-                                        'Resorts ',
-                                        'Pub',
-                                      ] else if (state.secondaryUserType ==
-                                          UserType.user) ...[
-                                        "All",
-                                        'Regular',
-                                        'Emergency',
-                                        'Lost and Found',
-                                        'Rental',
-                                        'Drop A Memory',
-                                        "Local Events",
-                                      ],
-                                    ],
-                                    // ⚠️ Keep this priority order IDENTICAL to
-                                    // the `tags` (labels) selection above
-                                    // (organization → blogger → user).
-                                    // If they diverge, the labels and images
-                                    // lists have different lengths and the
-                                    // extra chips fall back to icons (e.g. an
-                                    // org account showed a car icon for
-                                    // "Automotive").
-                                    tagImageAssets:
-                                        (state.secondaryUserType ==
-                                                    UserType.organization ||
-                                                state.userType ==
-                                                    UserType.organization)
-                                            ? _organizationCategoryTagImages
-                                            : (state.secondaryUserType ==
-                                                    UserType.blogger ||
-                                                state.userType ==
-                                                    UserType.blogger)
-                                            ? _bloggerCategoryTagImages
-                                            : state.secondaryUserType ==
-                                                UserType.user
-                                            ? _userCategoryTagImages
-                                            : null,
-                                    isDark:
-                                        state.isTraveledMode ? true : isdark,
-                                    selectedIndex: state.categoryIndex,
-                                    onPressed: (int index) {
-                                      homeCubit.onCategoryChanged(index);
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-
-                        Expanded(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color:
-                                  isdark
-                                      ? screenBackgroundColor
-                                      : AppColors.neutral07.withOpacity(0.7),
-                            ),
-                            child: SingleChildScrollView(
-                              controller: _scrollController,
-                              child: Column(
-                                children: [
-                                  if (state.secondaryUserType !=
-                                          UserType.user &&
-                                      state.userType == UserType.user) ...[
-                                    2.toVerticalSizedBox,
-                                    CustomRangeSliders(
-                                      isTraveledMode: state.isTraveledMode,
-                                    ),
-                                    2.toVerticalSizedBox,
-                                  ],
-                                  if (state.getPostApiStatus.isLoading ||
-                                      state.getPostApiStatus ==
-                                          ApiStatus.int) ...[
-                                    Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical:
-                                            state.secondaryUserType !=
-                                                    UserType.user
-                                                ? 10
-                                                : 200.heightMultiplier,
-                                      ),
-                                      child: Center(
-                                        child:
-                                            GradientCircularProgressIndicator(),
-                                      ),
-                                    ),
-                                  ] else if (state
-                                          .suggestionPostsModel
-                                          ?.isNotEmpty ==
-                                      true) ...[
-                                    GestureDetector(
-                                      onTap: () {
-                                        homeCubit.onTraveledModeOn();
-                                      },
-                                      child: Container(
-                                        margin: EdgeInsets.symmetric(
-                                          vertical: 10.heightMultiplier,
-
-                                          horizontal: 20.widthMultiplier,
-                                        ),
-                                        padding: EdgeInsets.symmetric(
-                                          vertical: 10.heightMultiplier,
-                                          horizontal: 20.widthMultiplier,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.neutral01,
-                                          borderRadius: BorderRadius.circular(
-                                            8.radiusMultiplier,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: AppColors.neutral01
-                                                  .withOpacity(0.1),
-                                              blurRadius: 10.radiusMultiplier,
-                                              offset: Offset(
-                                                0,
-                                                2.heightMultiplier,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            Text(
-                                              state
-                                                      .suggestionPostsModel
-                                                      ?.firstOrNull
-                                                      ?.placeName ??
-                                                  '-',
-                                              style: CustomTextStyle.body2B(
-                                                color: AppColors.neutral09,
-                                              ),
-                                            ),
-                                            12.toVerticalSizedBox,
-                                            Row(
-                                              children: [
-                                                ImageLoader.assetSvg(
-                                                  ImagePath.location,
-                                                ),
-                                                8.toHorizontalSizedBox,
-                                                Text(
-                                                  "No Post Found at the current location",
-                                                  style: CustomTextStyle.body3R(
-                                                    color: AppColors.neutral09,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ] else if ((state.userPostModel?.isEmpty ==
-                                          true ||
-                                      state.userPostModel == null)) ...[
-                                    Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical:
-                                            state.secondaryUserType !=
-                                                    UserType.user
-                                                ? 50
-                                                : 100.heightMultiplier,
-                                      ),
-                                      child: EmptyDataWidget(
-                                        title:
-                                            (state.userType ==
-                                                        UserType.organization ||
-                                                    state.userType ==
-                                                        UserType.blogger)
-                                                ? "Be the first to post and get discovered by users around you. Your audience is waiting!"
-                                                : state.secondaryUserType ==
-                                                    UserType.user
-                                                ? '''Sorry, no posts found here yet. Please be the first to share something!Location suggestions are coming soon. Meanwhile, explore posts from different areas in Bengaluru, Mysuru, and other cities using Travel Mode.'''
-                                                : '''Sorry, no posts found here yet. Location suggestions are coming soon. Meanwhile, explore posts from different areas in Bengaluru, Mysuru, and other cities using Travel Mode.''',
-                                      ),
-                                    ),
-                                  ] else ...[
-                                    ListView.builder(
-                                      shrinkWrap: true,
-                                      physics: NeverScrollableScrollPhysics(),
-
-                                      itemCount:
-                                          (state.userPostModel?.length ?? 0) +
-                                          (state.hasMore ? 1 : 0),
-
-                                      itemBuilder: (context, index) {
-                                        if (index <
-                                            (state.userPostModel?.length ??
-                                                0)) {
-                                          return CommonPostWidget(
-                                            commonPostWidgetDetails:
-                                                state.userPostModel?[index],
-                                            enableRouting: true,
-                                            isTraveledMode:
-                                                state.isTraveledMode,
-                                            isUpvoted: state.isPostUpvoted,
-                                            upVotedCount:
-                                                state.postTotalUpvoted,
-                                            onUpvote: () {
-                                              homeCubit.onLiked(
-                                                index,
-                                                state
-                                                        .userPostModel?[index]
-                                                        .postId ??
-                                                    '',
-                                                !(state
-                                                        .userPostModel?[index]
-                                                        .isUserUpVoted ??
-                                                    false),
-                                              );
-                                              setState(() {});
-                                              if (state.secondaryUserType ==
-                                                      UserType.user &&
-                                                  state.userType ==
-                                                      UserType.user) {
-                                                homeCubit.upVotedUserPost(
-                                                  state
-                                                          .userPostModel?[index]
-                                                          .postId ??
-                                                      '',
-                                                  !(state
-                                                          .userPostModel?[index]
-                                                          .isUserUpVoted ??
-                                                      false),
-                                                );
-                                              }
-                                              if (state.secondaryUserType ==
-                                                      UserType.organization &&
-                                                  state.userType ==
-                                                      UserType.user) {
-                                                homeCubit.upVotedUserOrgsPost(
-                                                  state
-                                                          .userPostModel?[index]
-                                                          .postId ??
-                                                      '',
-                                                  !(state
-                                                          .userPostModel?[index]
-                                                          .isUserUpVoted ??
-                                                      false),
-                                                );
-                                              }
-                                              if (state.secondaryUserType ==
-                                                      UserType.blogger &&
-                                                  state.userType ==
-                                                      UserType.user) {
-                                                homeCubit.upVotedUserBlogsPost(
-                                                  state
-                                                          .userPostModel?[index]
-                                                          .postId ??
-                                                      '',
-                                                  !(state
-                                                          .userPostModel?[index]
-                                                          .isUserUpVoted ??
-                                                      false),
-                                                );
-                                              }
-                                              if (state.userType ==
-                                                  UserType.organization) {
-                                                homeCubit.upVotedOrgsPost(
-                                                  state
-                                                          .userPostModel?[index]
-                                                          .postId ??
-                                                      '',
-                                                  !(state
-                                                          .userPostModel?[index]
-                                                          .isUserUpVoted ??
-                                                      false),
-                                                );
-                                              }
-                                              if (state.userType ==
-                                                  UserType.blogger) {
-                                                homeCubit.upVotedBlogsPost(
-                                                  state
-                                                          .userPostModel?[index]
-                                                          .postId ??
-                                                      '',
-                                                  !(state
-                                                          .userPostModel?[index]
-                                                          .isUserUpVoted ??
-                                                      false),
-                                                );
-                                              }
-                                            },
-                                            onFollow: () {
-                                              context
-                                                  .read<HomeCubit>()
-                                                  .followUser(
-                                                    bloggerId:
-                                                        state
-                                                            .userPostModel?[index]
-                                                            .userId ??
-                                                        '',
-                                                    isFollow: true,
-                                                    index: index,
-                                                    fromPostByIdScreen: false,
-                                                  );
-                                              setState(() {});
-                                            },
-                                            onUnFollow: () {
-                                              context
-                                                  .read<HomeCubit>()
-                                                  .followUser(
-                                                    bloggerId:
-                                                        state
-                                                            .userPostModel?[index]
-                                                            .userId ??
-                                                        '',
-                                                    isFollow: false,
-                                                    index: index,
-                                                    fromPostByIdScreen: false,
-                                                  );
-                                              setState(() {});
-                                            },
-                                            onBlock: () {
-                                              context
-                                                  .read<HomeCubit>()
-                                                  .onBlockUser(
-                                                    bloggerId:
-                                                        state
-                                                            .userPostModel?[index]
-                                                            .userId ??
-                                                        '',
-
-                                                    index: index,
-                                                  );
-                                              setState(() {});
-                                            },
-                                            onSave: () {
-                                              context
-                                                  .read<HomeCubit>()
-                                                  .onSaveUserPost(
-                                                    postId:
-                                                        state
-                                                            .userPostModel?[index]
-                                                            .postId ??
-                                                        '',
-                                                    postType:
-                                                        '${state.userPostModel?[index].postType ?? 0}',
-                                                    index: index,
-                                                  );
-                                              setState(() {});
-                                            },
-                                            onUnsave: () {
-                                              context
-                                                  .read<HomeCubit>()
-                                                  .onUnsaveUserPost(
-                                                    postId:
-                                                        state
-                                                            .userPostModel?[index]
-                                                            .postId ??
-                                                        '',
-
-                                                    index: index,
-                                                  );
-                                              setState(() {});
-                                            },
-                                            deletePost: () {
-                                              context
-                                                  .read<HomeCubit>()
-                                                  .deletePost(
-                                                    index: index,
-                                                    postId:
-                                                        state
-                                                            .userPostModel?[index]
-                                                            .postId ??
-                                                        '',
-                                                  );
-                                              setState(() {});
-                                            },
-                                          );
-                                        } else {
-                                          return const Padding(
-                                            padding: EdgeInsets.all(16),
-                                            child: Center(
-                                              child:
-                                                  GradientCircularProgressIndicator(),
-                                            ),
-                                          );
-                                        }
-                                      },
-                                    ),
-                                  ],
                                 ],
+                                2.toVerticalSizedBox,
+                                if (widget.callApi &&
+                                    state.userType == UserType.organization &&
+                                    state.orgVerifiedApiStatus ==
+                                        ApiStatus.success &&
+                                    state.orgIsVerified == false) ...[
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 8.widthMultiplier,
+                                    ),
+                                    child: OrganizationGetVerifiedBanner(
+                                      isDark: isdark,
+                                      onVerifyNow: () {
+                                        final profiles =
+                                            state
+                                                .organizationProfileModel
+                                                ?.profile;
+                                        final p =
+                                            (profiles != null &&
+                                                    profiles.isNotEmpty)
+                                                ? profiles.first
+                                                : null;
+                                        OrganizationVerificationDialogs.showVerifiedBadgeRequestDialog(
+                                          context,
+                                          orgName: p?.organizationName ?? '',
+                                          handle: p?.organizationHandle ?? '',
+                                          email: p?.emailAddress ?? '',
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  10.toVerticalSizedBox,
+                                ],
+                                // Blogger equivalent of the organization banner
+                                // above, gated the same way: only once the status
+                                // call has succeeded and come back false, so it
+                                // cannot flash before the answer is known.
+                                if (widget.callApi &&
+                                    state.userType == UserType.blogger &&
+                                    state.blogVerifiedApiStatus ==
+                                        ApiStatus.success &&
+                                    state.blogIsVerified == false) ...[
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 8.widthMultiplier,
+                                    ),
+                                    // Same card as organizations use; its copy
+                                    // ("Get Verified" / "Boost your visibility in
+                                    // Around You AI") applies unchanged.
+                                    child: OrganizationGetVerifiedBanner(
+                                      isDark: isdark,
+                                      onVerifyNow: () {
+                                        final b =
+                                            state
+                                                .bloggersProfileModel
+                                                ?.profile
+                                                .firstOrNull;
+                                        BloggerVerificationDialogs.showVerifiedBadgeRequestDialog(
+                                          context,
+                                          bloggerName: b?.bloggerName ?? '',
+                                          handle: b?.bloggerHandle ?? '',
+                                          email: b?.bloggerMail ?? '',
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  10.toVerticalSizedBox,
+                                ],
+                                if (state.userType !=
+                                    UserType.organization) ...[
+                                  Container(
+                                    height: 98.heightMultiplier,
+                                    decoration: BoxDecoration(
+                                      color:
+                                          state.isTraveledMode
+                                              ? Colors.transparent
+                                              : isdark
+                                              ? Colors.black26
+                                              : AppColors.neutral09,
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color:
+                                              isdark
+                                                  ? AppColors.neutral02
+                                                      .withValues(alpha: 0.5)
+                                                  : AppColors.neutral07,
+                                          width: 1.widthMultiplier,
+                                        ),
+                                        top: BorderSide(
+                                          color:
+                                              isdark
+                                                  ? AppColors.neutral02
+                                                      .withValues(alpha: 0.5)
+                                                  : AppColors.neutral07,
+                                          width: 1.widthMultiplier,
+                                        ),
+                                      ),
+                                    ),
+                                    child: tags(
+                                      isTraveledMode: state.isTraveledMode,
+                                      tags: [
+                                        if (state.secondaryUserType ==
+                                                UserType.organization ||
+                                            state.userType ==
+                                                UserType.organization) ...[
+                                          "All",
+                                          'Shopping and Lifestyle',
+                                          'Food and Beverage',
+                                          'Health and Beauty',
+                                          'Home and Livings',
+                                          'Education and Training',
+                                          'Real Estate and PG',
+                                          'Automotive',
+                                          'Technology and IT',
+                                          'Travel and Tourism',
+                                          'Sports and Outdoor',
+                                          'Arts and Entertainment',
+                                          'Pet Care and Animal Care',
+                                          'Non - Profit and Community',
+                                          'Events and Exhibitions',
+                                          'Fitness and Recreation',
+
+                                          'Others',
+                                        ] else if (state.secondaryUserType ==
+                                                UserType.blogger ||
+                                            state.userType ==
+                                                UserType.blogger) ...[
+                                          "All",
+                                          'Restaurant and Hotel',
+                                          'Fast Food and Street Food',
+                                          'Travel',
+                                          'Fashion and Apparel',
+                                          'Cafe and Parlours',
+                                          'Resorts ',
+                                          'Pub',
+                                        ] else if (state.secondaryUserType ==
+                                            UserType.user) ...[
+                                          "All",
+                                          'Regular',
+                                          'Emergency',
+                                          'Lost and Found',
+                                          'Rental',
+                                          'Drop A Memory',
+                                          "Local Events",
+                                        ],
+                                      ],
+                                      // ⚠️ Keep this priority order IDENTICAL to
+                                      // the `tags` (labels) selection above
+                                      // (organization → blogger → user).
+                                      // If they diverge, the labels and images
+                                      // lists have different lengths and the
+                                      // extra chips fall back to icons (e.g. an
+                                      // org account showed a car icon for
+                                      // "Automotive").
+                                      tagImageAssets:
+                                          (state.secondaryUserType ==
+                                                      UserType.organization ||
+                                                  state.userType ==
+                                                      UserType.organization)
+                                              ? _organizationCategoryTagImages
+                                              : (state.secondaryUserType ==
+                                                      UserType.blogger ||
+                                                  state.userType ==
+                                                      UserType.blogger)
+                                              ? _bloggerCategoryTagImages
+                                              : state.secondaryUserType ==
+                                                  UserType.user
+                                              ? _userCategoryTagImages
+                                              : null,
+                                      isDark:
+                                          state.isTraveledMode ? true : isdark,
+                                      selectedIndex: state.categoryIndex,
+                                      onPressed: (int index) {
+                                        homeCubit.onCategoryChanged(index);
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color:
+                                    isdark
+                                        ? screenBackgroundColor
+                                        : AppColors.neutral07.withOpacity(0.7),
+                              ),
+                              child: SingleChildScrollView(
+                                controller: _scrollController,
+                                child: Column(
+                                  children: [
+                                    if (state.secondaryUserType !=
+                                            UserType.user &&
+                                        state.userType == UserType.user) ...[
+                                      2.toVerticalSizedBox,
+                                      CustomRangeSliders(
+                                        isTraveledMode: state.isTraveledMode,
+                                      ),
+                                      2.toVerticalSizedBox,
+                                    ],
+                                    if (state.getPostApiStatus.isLoading ||
+                                        state.getPostApiStatus ==
+                                            ApiStatus.int) ...[
+                                      Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical:
+                                              state.secondaryUserType !=
+                                                      UserType.user
+                                                  ? 10
+                                                  : 200.heightMultiplier,
+                                        ),
+                                        child: Center(
+                                          child:
+                                              GradientCircularProgressIndicator(),
+                                        ),
+                                      ),
+                                    ] else if (state
+                                            .suggestionPostsModel
+                                            ?.isNotEmpty ==
+                                        true) ...[
+                                      GestureDetector(
+                                        onTap: () {
+                                          homeCubit.onTraveledModeOn();
+                                        },
+                                        child: Container(
+                                          margin: EdgeInsets.symmetric(
+                                            vertical: 10.heightMultiplier,
+
+                                            horizontal: 20.widthMultiplier,
+                                          ),
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 10.heightMultiplier,
+                                            horizontal: 20.widthMultiplier,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.neutral01,
+                                            borderRadius: BorderRadius.circular(
+                                              8.radiusMultiplier,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: AppColors.neutral01
+                                                    .withOpacity(0.1),
+                                                blurRadius: 10.radiusMultiplier,
+                                                offset: Offset(
+                                                  0,
+                                                  2.heightMultiplier,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Text(
+                                                state
+                                                        .suggestionPostsModel
+                                                        ?.firstOrNull
+                                                        ?.placeName ??
+                                                    '-',
+                                                style: CustomTextStyle.body2B(
+                                                  color: AppColors.neutral09,
+                                                ),
+                                              ),
+                                              12.toVerticalSizedBox,
+                                              Row(
+                                                children: [
+                                                  ImageLoader.assetSvg(
+                                                    ImagePath.location,
+                                                  ),
+                                                  8.toHorizontalSizedBox,
+                                                  Text(
+                                                    "No Post Found at the current location",
+                                                    style:
+                                                        CustomTextStyle.body3R(
+                                                          color:
+                                                              AppColors
+                                                                  .neutral09,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ] else if ((state.userPostModel?.isEmpty ==
+                                            true ||
+                                        state.userPostModel == null)) ...[
+                                      Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical:
+                                              state.secondaryUserType !=
+                                                      UserType.user
+                                                  ? 50
+                                                  : 100.heightMultiplier,
+                                        ),
+                                        child: EmptyDataWidget(
+                                          title:
+                                              (state.userType ==
+                                                          UserType
+                                                              .organization ||
+                                                      state.userType ==
+                                                          UserType.blogger)
+                                                  ? "Be the first to post and get discovered by users around you. Your audience is waiting!"
+                                                  : state.secondaryUserType ==
+                                                      UserType.user
+                                                  ? '''Sorry, no posts found here yet. Please be the first to share something!Location suggestions are coming soon. Meanwhile, explore posts from different areas in Bengaluru, Mysuru, and other cities using Travel Mode.'''
+                                                  : '''Sorry, no posts found here yet. Location suggestions are coming soon. Meanwhile, explore posts from different areas in Bengaluru, Mysuru, and other cities using Travel Mode.''',
+                                        ),
+                                      ),
+                                    ] else ...[
+                                      ListView.builder(
+                                        shrinkWrap: true,
+                                        physics: NeverScrollableScrollPhysics(),
+
+                                        itemCount:
+                                            (state.userPostModel?.length ?? 0) +
+                                            (state.hasMore ? 1 : 0),
+
+                                        itemBuilder: (context, index) {
+                                          if (index <
+                                              (state.userPostModel?.length ??
+                                                  0)) {
+                                            return CommonPostWidget(
+                                              // Keyed by post id so Flutter
+                                              // matches rows by identity rather
+                                              // than position. Without this,
+                                              // deleting a post left the row
+                                              // below it reusing the deleted
+                                              // row's State — its carousel and
+                                              // video controllers — so the video
+                                              // underneath appeared to vanish
+                                              // until a refresh rebuilt it.
+                                              key: ValueKey(
+                                                state
+                                                    .userPostModel?[index]
+                                                    .postId,
+                                              ),
+                                              commonPostWidgetDetails:
+                                                  state.userPostModel?[index],
+                                              enableRouting: true,
+                                              isTraveledMode:
+                                                  state.isTraveledMode,
+                                              isUpvoted: state.isPostUpvoted,
+                                              upVotedCount:
+                                                  state.postTotalUpvoted,
+                                              onUpvote: () {
+                                                homeCubit.onLiked(
+                                                  index,
+                                                  state
+                                                          .userPostModel?[index]
+                                                          .postId ??
+                                                      '',
+                                                  !(state
+                                                          .userPostModel?[index]
+                                                          .isUserUpVoted ??
+                                                      false),
+                                                );
+                                                setState(() {});
+                                                if (state.secondaryUserType ==
+                                                        UserType.user &&
+                                                    state.userType ==
+                                                        UserType.user) {
+                                                  homeCubit.upVotedUserPost(
+                                                    state
+                                                            .userPostModel?[index]
+                                                            .postId ??
+                                                        '',
+                                                    !(state
+                                                            .userPostModel?[index]
+                                                            .isUserUpVoted ??
+                                                        false),
+                                                  );
+                                                }
+                                                if (state.secondaryUserType ==
+                                                        UserType.organization &&
+                                                    state.userType ==
+                                                        UserType.user) {
+                                                  homeCubit.upVotedUserOrgsPost(
+                                                    state
+                                                            .userPostModel?[index]
+                                                            .postId ??
+                                                        '',
+                                                    !(state
+                                                            .userPostModel?[index]
+                                                            .isUserUpVoted ??
+                                                        false),
+                                                  );
+                                                }
+                                                if (state.secondaryUserType ==
+                                                        UserType.blogger &&
+                                                    state.userType ==
+                                                        UserType.user) {
+                                                  homeCubit.upVotedUserBlogsPost(
+                                                    state
+                                                            .userPostModel?[index]
+                                                            .postId ??
+                                                        '',
+                                                    !(state
+                                                            .userPostModel?[index]
+                                                            .isUserUpVoted ??
+                                                        false),
+                                                  );
+                                                }
+                                                if (state.userType ==
+                                                    UserType.organization) {
+                                                  homeCubit.upVotedOrgsPost(
+                                                    state
+                                                            .userPostModel?[index]
+                                                            .postId ??
+                                                        '',
+                                                    !(state
+                                                            .userPostModel?[index]
+                                                            .isUserUpVoted ??
+                                                        false),
+                                                  );
+                                                }
+                                                if (state.userType ==
+                                                    UserType.blogger) {
+                                                  homeCubit.upVotedBlogsPost(
+                                                    state
+                                                            .userPostModel?[index]
+                                                            .postId ??
+                                                        '',
+                                                    !(state
+                                                            .userPostModel?[index]
+                                                            .isUserUpVoted ??
+                                                        false),
+                                                  );
+                                                }
+                                              },
+                                              onFollow: () {
+                                                context
+                                                    .read<HomeCubit>()
+                                                    .followUser(
+                                                      bloggerId:
+                                                          state
+                                                              .userPostModel?[index]
+                                                              .userId ??
+                                                          '',
+                                                      isFollow: true,
+                                                      index: index,
+                                                      fromPostByIdScreen: false,
+                                                    );
+                                                setState(() {});
+                                              },
+                                              onUnFollow: () {
+                                                context
+                                                    .read<HomeCubit>()
+                                                    .followUser(
+                                                      bloggerId:
+                                                          state
+                                                              .userPostModel?[index]
+                                                              .userId ??
+                                                          '',
+                                                      isFollow: false,
+                                                      index: index,
+                                                      fromPostByIdScreen: false,
+                                                    );
+                                                setState(() {});
+                                              },
+                                              onBlock: () {
+                                                context
+                                                    .read<HomeCubit>()
+                                                    .onBlockUser(
+                                                      bloggerId:
+                                                          state
+                                                              .userPostModel?[index]
+                                                              .userId ??
+                                                          '',
+
+                                                      index: index,
+                                                    );
+                                                setState(() {});
+                                              },
+                                              onSave: () {
+                                                context
+                                                    .read<HomeCubit>()
+                                                    .onSaveUserPost(
+                                                      postId:
+                                                          state
+                                                              .userPostModel?[index]
+                                                              .postId ??
+                                                          '',
+                                                      postType:
+                                                          '${state.userPostModel?[index].postType ?? 0}',
+                                                      index: index,
+                                                    );
+                                                setState(() {});
+                                              },
+                                              onUnsave: () {
+                                                context
+                                                    .read<HomeCubit>()
+                                                    .onUnsaveUserPost(
+                                                      postId:
+                                                          state
+                                                              .userPostModel?[index]
+                                                              .postId ??
+                                                          '',
+
+                                                      index: index,
+                                                    );
+                                                setState(() {});
+                                              },
+                                              deletePost: () {
+                                                context
+                                                    .read<HomeCubit>()
+                                                    .deletePost(
+                                                      postId:
+                                                          state
+                                                              .userPostModel?[index]
+                                                              .postId ??
+                                                          '',
+                                                    );
+                                                setState(() {});
+                                              },
+                                            );
+                                          } else {
+                                            return const Padding(
+                                              padding: EdgeInsets.all(16),
+                                              child: Center(
+                                                child:
+                                                    GradientCircularProgressIndicator(),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+            ),
           );
         },
       ),

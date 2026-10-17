@@ -59,6 +59,26 @@ class ImageLoader {
     );
   }
 
+  /// Pixel cap for decoding an image into a slot [logicalSize] wide or tall.
+  ///
+  /// Returns null when the size is unknown or unbounded — `double.infinity` is
+  /// what a full-width image passes — so those decode exactly as before. This
+  /// only ever narrows the decode where the caller already told us how big the
+  /// slot is; it never changes which image is shown or how it is laid out.
+  @visibleForTesting
+  static int? decodeCapForTest(double? logicalSize) => _decodeCap(logicalSize);
+
+  static int? _decodeCap(double? logicalSize) {
+    if (logicalSize == null || !logicalSize.isFinite || logicalSize <= 0) {
+      return null;
+    }
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    final ratio = views.isEmpty ? 3.0 : views.first.devicePixelRatio;
+    // Round up so a 1.5x or 2.75x screen never gets a softer image than it
+    // would have had.
+    return (logicalSize * ratio).ceil();
+  }
+
   static Widget cachedNetworkImage(
     String assetName, {
     double? height,
@@ -70,12 +90,25 @@ class ImageLoader {
     bool? isCoverImage,
     double? errorlogoHeight,
   }) {
+    // Cap the DECODED size to the slot the image occupies. Without this a
+    // 2000x1500 photo is decoded at full resolution into a 44px avatar —
+    // roughly 12 MB of RAM and a long decode on the raster thread, which is
+    // what a feed full of them feels like.
+    //
+    // Only one axis is capped: passing both makes ResizeImage fit the bitmap
+    // to exactly those dimensions, which can distort it. Capping one axis
+    // bounds the memory just as well and leaves the aspect ratio alone.
+    final decodeWidth = _decodeCap(width);
+    final decodeHeight = decodeWidth == null ? _decodeCap(height) : null;
+
     return CachedNetworkImage(
       imageUrl: assetName,
       height: height,
       width: width,
       color: color,
       fit: fit,
+      memCacheWidth: decodeWidth,
+      memCacheHeight: decodeHeight,
       placeholder: (context, value) => placeholderWidget ?? const SizedBox(),
       errorWidget: (BuildContext? context, _, __) {
         if (errorWidget != null) {

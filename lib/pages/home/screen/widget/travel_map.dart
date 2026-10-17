@@ -143,7 +143,13 @@ class _TravelMapPopUpState extends State<TravelMapPopUp> {
                 borderRadius: BorderRadius.circular(24.radiusMultiplier),
                 child: GoogleMap(
                   myLocationEnabled: true,
-                  myLocationButtonEnabled: true,
+                  // The map's own controls are hidden because they sit in the
+                  // bottom-right corner, on top of the "Fetch my Location" and
+                  // "Okay" buttons. Nothing is lost: the blue location dot stays
+                  // (myLocationEnabled), and "Fetch my Location" already calls
+                  // getCurrentLocation(), which is all the GPS button did.
+                  myLocationButtonEnabled: false,
+                  zoomControlsEnabled: false,
 
                   initialCameraPosition: CameraPosition(
                     target: _defaultLatLng,

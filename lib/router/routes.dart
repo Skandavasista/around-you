@@ -38,6 +38,7 @@ class Routes {
   static const editProfile = '/editProfile';
   static const termAndCondition = '/termAndCondition';
   static const privacyPolicy = '/privacyPolicy';
+  static const communityGuidelines = '/communityGuidelines';
   static const aboutUs = '/aboutUs';
   static const contactUs = '/contactUs';
   static const helpCenter = '/helpCenter';

@@ -93,7 +93,14 @@ class UserCubit extends Cubit<UserState> {
         ((role == 'blogger' || role == 'organization') && !canProfile);
     if (firebaseUser != null && permissionsLookIncomplete) {
       try {
-        final refreshed = await firebaseUser.getIdToken(true);
+        // Bounded. getIdToken(true) is a network round trip with no timeout of
+        // its own, and nothing below can run until it returns - so when it
+        // stalls the app sits on the splash screen forever with no error. On
+        // timeout we fall through with the claims we already have, which is
+        // exactly what the catch below already does when the refresh fails.
+        final refreshed = await firebaseUser
+            .getIdToken(true)
+            .timeout(const Duration(seconds: 8), onTimeout: () => null);
         if (refreshed != null && refreshed.isNotEmpty) {
           saveTokenInStorage(accessToken: refreshed);
           claims = JwtDecoder.decode(refreshed);
@@ -138,6 +145,7 @@ class UserCubit extends Cubit<UserState> {
       AppRoutes.appRouter.go(Routes.interest);
     } else if ((role == 'user' && canProfile) ||
         currentRoutes == Routes.searchPlace) {
+      print("Navigating to Search Place");
       AppRoutes.appRouter.go(Routes.searchPlace, extra: false);
     } else if (role == 'user' || currentRoutes == Routes.basicDetail) {
       AppRoutes.appRouter.go(Routes.basicDetail);
@@ -173,7 +181,18 @@ class UserCubit extends Cubit<UserState> {
 
     if (user == null) return "";
 
-    final newToken = await user.getIdToken(true);
+    // Bounded, and never allowed to throw: this runs on the splash path too,
+    // and an uncaught error here left the caller's await hanging, stranding the
+    // user on the splash screen. A null result falls through to the empty
+    // return below, which routes to sign-in - the same as before.
+    String? newToken;
+    try {
+      newToken = await user
+          .getIdToken(true)
+          .timeout(const Duration(seconds: 8), onTimeout: () => null);
+    } catch (_) {
+      newToken = null;
+    }
 
     if (newToken != null && newToken.isNotEmpty) {
       await SecureStorage.instance.write(AppStrings.accessToken, newToken);

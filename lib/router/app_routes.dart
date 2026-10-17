@@ -1,4 +1,3 @@
-import 'package:around_you/pages/bottom_navigation/domain/botton_navigation_cubit.dart';
 import 'package:around_you/pages/bottom_navigation/presentation/bottom_navigation_screen.dart';
 import 'package:around_you/pages/chat/screen/chat_detail_screen.dart';
 import 'package:around_you/pages/chat/screen/chat_request_screen.dart';
@@ -35,6 +34,7 @@ import 'package:around_you/pages/profile/screen/organization_user_profile.dart';
 import 'package:around_you/pages/profile/screen/profile.dart';
 import 'package:around_you/pages/profile/screen/settings.dart';
 import 'package:around_you/pages/profile/screen/unblock_screen.dart';
+import 'package:around_you/pages/profile/screen/widget/community_guidelines.dart';
 import 'package:around_you/pages/profile/screen/widget/my_activities.dart';
 import 'package:around_you/pages/profile/screen/widget/my_activities/video_player_for_post.dart';
 import 'package:around_you/pages/profile/screen/widget/about_us.dart';
@@ -46,7 +46,6 @@ import 'package:around_you/pages/splash/splash_page.dart';
 import 'package:around_you/router/routes.dart';
 import 'package:around_you/shared/widgets/common_post_widget.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -100,10 +99,17 @@ class AppRoutes {
       GoRoute(
         path: Routes.bottonNavigation,
         builder: (BuildContext context, GoRouterState state) {
-          return BlocProvider(
-            create: (context) => BottomNavigationCubit(),
-            child: const BottomNavigationBars(),
-          );
+          // Uses the root-provided BottomNavigationCubit rather than creating
+          // a second one here.
+          //
+          // A route-local instance meant anything outside this route — the
+          // Explore screen, splash's selectedIndex(), onboarding's reset,
+          // logout's init() — was talking to the root cubit while the bar and
+          // the IndexedStack obeyed this private one, so none of those calls
+          // reached the screen. Entering this route no longer resets the tab
+          // by itself; the explicit resets listed above do that, and they now
+          // actually take effect.
+          return const BottomNavigationBars();
         },
       ),
       GoRoute(
@@ -276,6 +282,12 @@ class AppRoutes {
         path: Routes.privacyPolicy,
         builder: (BuildContext context, GoRouterState state) {
           return PrivacyPolicy();
+        },
+      ),
+      GoRoute(
+        path: Routes.communityGuidelines,
+        builder: (BuildContext context, GoRouterState state) {
+          return const CommunityGuidelines();
         },
       ),
       GoRoute(

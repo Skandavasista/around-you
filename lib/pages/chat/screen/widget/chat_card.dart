@@ -1,5 +1,6 @@
 import 'package:around_you/pages/chat/model/chat_guard_model.dart';
 import 'package:around_you/pages/chat/screen/chat_detail_screen.dart';
+import 'package:around_you/pages/chat/screen/widget/block_user_action.dart';
 import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/router/routes.dart';
@@ -64,6 +65,20 @@ class _ChatCardState extends State<ChatCard> {
             otherUserName: widget.userName ?? '',
             otherUserPhoto: widget.image ?? '',
           ),
+        );
+      },
+      // Long press offers Block without having to open the thread — which
+      // matters most for a thread you would rather not open at all.
+      //
+      // Offered even when [barred] is true: the guard is bidirectional, so a
+      // barred row may be one where the OTHER side blocked you, and blocking
+      // back is still meaningful. A deleted peer has no id, and the empty-id
+      // check inside showInboxMenu covers that.
+      onLongPress: () {
+        BlockUserAction.showInboxMenu(
+          context,
+          otherUserId: widget.userId ?? '',
+          otherUserName: widget.userName ?? '',
         );
       },
       child: Container(

@@ -253,261 +253,274 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
     final isdark = context.isDarkMode;
     return Scaffold(
       backgroundColor: isdark ? AppColors.neutral01 : AppColors.neutral09,
-      body: Stack(
-        children: [
-          gmf.GoogleMap(
-            initialCameraPosition: _kInitialCameraPosition,
-            onMapCreated: (gmf.GoogleMapController controller) async {
-              _mapController = controller;
-              if (_markers.any((m) => m.markerId.value == 'current_location')) {
-                final current = _markers.firstWhere(
+      body: SafeArea(
+        child: Stack(
+          children: [
+            gmf.GoogleMap(
+              initialCameraPosition: _kInitialCameraPosition,
+              onMapCreated: (gmf.GoogleMapController controller) async {
+                _mapController = controller;
+                if (_markers.any(
                   (m) => m.markerId.value == 'current_location',
-                );
-                _mapController?.animateCamera(
-                  gmf.CameraUpdate.newLatLng(current.position),
-                );
-              }
-              final isDark = context.isDarkModeOn;
-
-              String style = await DefaultAssetBundle.of(context).loadString(
-                isDark
-                    ? "assets/map_styles/dark.json"
-                    : "assets/map_styles/light.json",
-              );
-
-              _mapController?.setMapStyle(style);
-            },
-            markers: _markers,
-            circles: _circles, // ✅ Added circles
-
-            myLocationEnabled: true,
-            myLocationButtonEnabled: true,
-            zoomControlsEnabled: false,
-          ),
-          Positioned(
-            top: 64.heightMultiplier,
-            left: 10.widthMultiplier,
-            right: 10.widthMultiplier,
-            child: Card(
-              color: isdark ? AppColors.neutral01 : AppColors.neutral09,
-              elevation: 8.0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12.0),
-              ),
-              child: TypeAheadField<gapi.Prediction>(
-                suggestionsCallback: (pattern) async {
-                  return await _getPlaceSuggestions(pattern);
-                },
-                itemBuilder: (context, gapi.Prediction suggestion) {
-                  return ListTile(
-                    leading: const Icon(Icons.location_on),
-                    title: Text(suggestion.description ?? ''),
+                )) {
+                  final current = _markers.firstWhere(
+                    (m) => m.markerId.value == 'current_location',
                   );
-                },
-                onSelected: (gapi.Prediction suggestion) {
-                  _onSuggestionSelected(suggestion);
-                },
-                builder: (
-                  context,
-                  TextEditingController controller,
-                  FocusNode focusNode,
-                ) {
-                  return TextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    decoration: InputDecoration(
-                      hintText: 'Search for a location...',
-                      hintStyle: CustomTextStyle.body2M(),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12.0),
-                        borderSide: BorderSide.none,
-                      ),
-                      filled: true,
-                      fillColor:
-                          isdark ? AppColors.neutral01 : AppColors.neutral09,
-                      suffixIcon: Icon(
-                        Icons.search,
-                        color:
-                            isdark ? AppColors.neutral09 : AppColors.neutral01,
-                      ),
-
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 12.0,
-                      ),
-                    ),
+                  _mapController?.animateCamera(
+                    gmf.CameraUpdate.newLatLng(current.position),
                   );
-                },
-              ),
-            ),
-          ),
-          Positioned(
-            top: 120.heightMultiplier,
-            right: 20.widthMultiplier,
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: 8.heightMultiplier,
-                vertical: 4.widthMultiplier,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.neutral03,
-                borderRadius: BorderRadius.circular(4.widthMultiplier),
-              ),
-              child: Text(
-                "Radius: 10km",
-                style: CustomTextStyle.body2B(
-                  color: AppColors.neutral09,
-                ).copyWith(fontSize: 12.widthMultiplier),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 0.heightMultiplier,
-            left: 0,
-            right: 0,
-            child: BlocBuilder<OnboardingCubit, OnboardingState>(
-              builder: (context, state) {
-                return Container(
-                  padding: EdgeInsets.symmetric(horizontal: 16.widthMultiplier),
-                  decoration: BoxDecoration(
-                    color: isdark ? AppColors.neutral01 : AppColors.neutral09,
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(24.widthMultiplier),
-                      topRight: Radius.circular(24.widthMultiplier),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      Container(
-                        margin: EdgeInsets.symmetric(
-                          vertical: 8.heightMultiplier,
-                        ),
-                        width: 80.widthMultiplier,
-                        height: 3.widthMultiplier,
+                }
+                final isDark = context.isDarkModeOn;
 
-                        color: AppColors.neutral06,
-                        child: Text(""),
-                      ),
-                      12.toVerticalSizedBox,
-                      Row(
-                        children: [
-                          Text(address, style: CustomTextStyle.body2M()),
-                        ],
-                      ),
-                      12.toVerticalSizedBox,
-                      GestureDetector(
-                        onTap: () async {
-                          _getCurrentLocation();
-                        },
-                        child: Container(
-                          height: 54.heightMultiplier,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              12.radiusMultiplier,
-                            ),
-                            gradient: LinearGradient(
-                              colors: [
-                                Color(0xff002C10),
-                                Color(0xff002C10),
-                                Color.fromARGB(255, 1, 72, 28),
-                                Color.fromARGB(255, 2, 148, 55),
-                                Color.fromARGB(255, 2, 148, 55),
-                              ],
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                "Fetch My Location",
-                                style: CustomTextStyle.outfitBold().copyWith(
-                                  color: AppColors.neutral09,
-                                  fontSize: 16.textMultiplier,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      12.toVerticalSizedBox,
-                      GestureDetector(
-                        onTap: () async {
-                          // LocationPermission permission =
-                          //     await Geolocator.checkPermission();
-                          // if (permission == LocationPermission.whileInUse ||
-                          //     permission == LocationPermission.always) {
-                          if (isWithinIndia(
-                            latLng.latitude,
-                            latLng.longitude,
-                          )) {
-                            if (widget.isForEditScreen) {
-                              context.read<ProfileCubit>().selectedLocation(
-                                latLong: latLng,
-                                address: address,
-                              );
-                              AppRoutes.appRouter.pop();
-                            } else {
-                              context.read<OnboardingCubit>().updateUserProfile(
-                                lat: latLng.latitude,
-                                long: latLng.longitude,
-                              );
-                              AppRoutes.appRouter.go(Routes.interest);
-                            }
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Please select a location within India.',
-                                ),
-                              ),
-                            );
-                          }
-                          // }
-                        },
-                        child: Container(
-                          height: 54.heightMultiplier,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              12.radiusMultiplier,
-                            ),
-                            gradient: LinearGradient(
-                              colors: [
-                                Color(0xff002C10),
-                                Color(0xff002C10),
-                                Color.fromARGB(255, 1, 72, 28),
-                                Color.fromARGB(255, 2, 148, 55),
-                                Color.fromARGB(255, 2, 148, 55),
-                              ],
-                            ),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                LocaleKeys.continues.tr(),
-                                style: CustomTextStyle.outfitBold().copyWith(
-                                  color: AppColors.neutral09,
-                                  fontSize: 16.textMultiplier,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      24.toVerticalSizedBox,
-                    ],
-                  ),
+                String style = await DefaultAssetBundle.of(context).loadString(
+                  isDark
+                      ? "assets/map_styles/dark.json"
+                      : "assets/map_styles/light.json",
                 );
+
+                _mapController?.setMapStyle(style);
               },
+              markers: _markers,
+              circles: _circles, // ✅ Added circles
+
+              myLocationEnabled: true,
+              // Hidden: it overlaps the bottom sheet pinned at bottom: 0. The
+              // "Fetch My Location" button in that sheet calls
+              // _getCurrentLocation(), so the control is redundant here.
+              myLocationButtonEnabled: false,
+              zoomControlsEnabled: false,
             ),
-          ),
-        ],
+            Positioned(
+              top: 64.heightMultiplier,
+              left: 10.widthMultiplier,
+              right: 10.widthMultiplier,
+              child: Card(
+                color: isdark ? AppColors.neutral01 : AppColors.neutral09,
+                elevation: 8.0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12.0),
+                ),
+                child: TypeAheadField<gapi.Prediction>(
+                  suggestionsCallback: (pattern) async {
+                    return await _getPlaceSuggestions(pattern);
+                  },
+                  itemBuilder: (context, gapi.Prediction suggestion) {
+                    return ListTile(
+                      leading: const Icon(Icons.location_on),
+                      title: Text(suggestion.description ?? ''),
+                    );
+                  },
+                  onSelected: (gapi.Prediction suggestion) {
+                    _onSuggestionSelected(suggestion);
+                  },
+                  builder: (
+                    context,
+                    TextEditingController controller,
+                    FocusNode focusNode,
+                  ) {
+                    return TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      decoration: InputDecoration(
+                        hintText: 'Search for a location...',
+                        hintStyle: CustomTextStyle.body2M(),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: BorderSide.none,
+                        ),
+                        filled: true,
+                        fillColor:
+                            isdark ? AppColors.neutral01 : AppColors.neutral09,
+                        suffixIcon: Icon(
+                          Icons.search,
+                          color:
+                              isdark
+                                  ? AppColors.neutral09
+                                  : AppColors.neutral01,
+                        ),
+
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 12.0,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            Positioned(
+              top: 120.heightMultiplier,
+              right: 20.widthMultiplier,
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 8.heightMultiplier,
+                  vertical: 4.widthMultiplier,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.neutral03,
+                  borderRadius: BorderRadius.circular(4.widthMultiplier),
+                ),
+                child: Text(
+                  "Radius: 10km",
+                  style: CustomTextStyle.body2B(
+                    color: AppColors.neutral09,
+                  ).copyWith(fontSize: 12.widthMultiplier),
+                ),
+              ),
+            ),
+            Positioned(
+              bottom: 0.heightMultiplier,
+              left: 0,
+              right: 0,
+              child: BlocBuilder<OnboardingCubit, OnboardingState>(
+                builder: (context, state) {
+                  return Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 16.widthMultiplier,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isdark ? AppColors.neutral01 : AppColors.neutral09,
+                      borderRadius: BorderRadius.only(
+                        topLeft: Radius.circular(24.widthMultiplier),
+                        topRight: Radius.circular(24.widthMultiplier),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          margin: EdgeInsets.symmetric(
+                            vertical: 8.heightMultiplier,
+                          ),
+                          width: 80.widthMultiplier,
+                          height: 3.widthMultiplier,
+
+                          color: AppColors.neutral06,
+                          child: Text(""),
+                        ),
+                        12.toVerticalSizedBox,
+                        Row(
+                          children: [
+                            Text(address, style: CustomTextStyle.body2M()),
+                          ],
+                        ),
+                        12.toVerticalSizedBox,
+                        GestureDetector(
+                          onTap: () async {
+                            _getCurrentLocation();
+                          },
+                          child: Container(
+                            height: 54.heightMultiplier,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                12.radiusMultiplier,
+                              ),
+                              gradient: LinearGradient(
+                                colors: [
+                                  Color(0xff002C10),
+                                  Color(0xff002C10),
+                                  Color.fromARGB(255, 1, 72, 28),
+                                  Color.fromARGB(255, 2, 148, 55),
+                                  Color.fromARGB(255, 2, 148, 55),
+                                ],
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  "Fetch My Location",
+                                  style: CustomTextStyle.outfitBold().copyWith(
+                                    color: AppColors.neutral09,
+                                    fontSize: 16.textMultiplier,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        12.toVerticalSizedBox,
+                        GestureDetector(
+                          onTap: () async {
+                            // LocationPermission permission =
+                            //     await Geolocator.checkPermission();
+                            // if (permission == LocationPermission.whileInUse ||
+                            //     permission == LocationPermission.always) {
+                            if (isWithinIndia(
+                              latLng.latitude,
+                              latLng.longitude,
+                            )) {
+                              if (widget.isForEditScreen) {
+                                context.read<ProfileCubit>().selectedLocation(
+                                  latLong: latLng,
+                                  address: address,
+                                );
+                                AppRoutes.appRouter.pop();
+                              } else {
+                                context
+                                    .read<OnboardingCubit>()
+                                    .updateUserProfile(
+                                      lat: latLng.latitude,
+                                      long: latLng.longitude,
+                                    );
+                                AppRoutes.appRouter.go(Routes.interest);
+                              }
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Please select a location within India.',
+                                  ),
+                                ),
+                              );
+                            }
+                            // }
+                          },
+                          child: Container(
+                            height: 54.heightMultiplier,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                12.radiusMultiplier,
+                              ),
+                              gradient: LinearGradient(
+                                colors: [
+                                  Color(0xff002C10),
+                                  Color(0xff002C10),
+                                  Color.fromARGB(255, 1, 72, 28),
+                                  Color.fromARGB(255, 2, 148, 55),
+                                  Color.fromARGB(255, 2, 148, 55),
+                                ],
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  LocaleKeys.continues.tr(),
+                                  style: CustomTextStyle.outfitBold().copyWith(
+                                    color: AppColors.neutral09,
+                                    fontSize: 16.textMultiplier,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        24.toVerticalSizedBox,
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

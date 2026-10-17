@@ -17,29 +17,35 @@ class ContactUs extends StatelessWidget {
         title: Text("Contact Us", style: CustomTextStyle.body1B()),
         backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: 16.widthMultiplier,
-          vertical: 16.heightMultiplier,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const _ContactSection(
-              title: "Customer Support",
-              value: "support@aroundyou.co.in",
-            ),
-            16.toVerticalSizedBox,
-            const _ContactSection(
-              title: "Business Enquiries",
-              value: "support@aroundyou.co.in",
-            ),
-            16.toVerticalSizedBox,
-            const _ContactSection(
-              title: "Response Time",
-              value: "24–48 business hours.",
-            ),
-          ],
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: 16.widthMultiplier,
+            vertical: 16.heightMultiplier,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _ContactSection(
+                title: "Customer Support",
+                value: "support@aroundyou.co.in",
+              ),
+              16.toVerticalSizedBox,
+              const _ContactSection(
+                title: "Business Enquiries",
+                value: "support@aroundyou.co.in",
+              ),
+              16.toVerticalSizedBox,
+              const _ContactSection(
+                title: "Response Time",
+                value: "24–48 business hours.",
+              ),
+            ],
+          ),
         ),
       ),
     );

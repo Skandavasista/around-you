@@ -89,183 +89,194 @@ class _OrganizationScreenState extends State<OrganizationScreen>
           ),
         ),
       ),
-      body: BlocBuilder<HomeCubit, HomeState>(
-        buildWhen: (previous, current) => true,
-        builder: (context, state) {
-          return Column(
-            children: [
-              // if (state.userType != UserType.user ||
-              //     state.secondaryUserType != UserType.user)
-              //   Row(
-              //     children: [
-              //       16.toHorizontalSizedBox,
-              //       Text(
-              //         "Sort By",
-              //         style: CustomTextStyle.body2B(
-              //           color:
-              //               isDark ? AppColors.neutral09 : AppColors.neutral05,
-              //         ),
-              //       ),
-              //       8.toHorizontalSizedBox,
-              //       SizedBox(
-              //         width: 160.widthMultiplier,
-              //         child: AppDropdown(
-              //           fillColor: Colors.transparent,
-              //           list: type,
-              //           callback: (dynamic value) {
-              //             homeCubit.onTabIndex(type.indexOf(value));
-              //           },
-              //           selectedValue: type[state.tabIndex],
-              //         ),
-              //       ),
-              //     ],
-              //   ),
-              // if (state.userType == UserType.user &&
-              //     state.secondaryUserType == UserType.user)
-              TabBar(
-                padding: EdgeInsets.zero,
-                isScrollable: false,
-                onTap: (value) {
-                  homeCubit.onTabIndex(value);
-                },
-                controller: _tabController,
-                tabs: List.generate(tabList.length, (index) {
-                  return Tab(child: Text(tabList[index]));
-                }),
-                splashFactory: InkSplash.splashFactory,
-                unselectedLabelColor: AppColors.neutral04,
-                unselectedLabelStyle: CustomTextStyle.body2B(),
-                labelStyle: CustomTextStyle.body2B(),
-                labelColor: AppColors.primary01,
-                indicatorColor: AppColors.primary01,
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicatorWeight: 3.widthMultiplier,
-                dividerColor:
-                    isDark ? AppColors.neutral09 : AppColors.neutral05,
-              ),
-              // if (state.userType == UserType.user &&
-              //     state.secondaryUserType == UserType.user) ...[
-              20.toVerticalSizedBox,
-              SizedBox(
-                height: 38.heightMultiplier,
-                child: tags(
-                  tags: [
-                    if (state.secondaryUserType == UserType.user) ...[
-                      'Regular',
-                      'Emergency',
-                      'Lost and Found',
-                      'Rental',
-                      'Drop A Memory',
-                    ],
-                    if (state.secondaryUserType == UserType.organization) ...[
-                      'Shopping and Lifestyle',
-                      'Food and Beverage',
-                      'Health and Beauty',
-                      'Home and Livings',
-                      'Education and Training',
-                      'Real Estate and PG',
-                      'Automotive',
-                      'Technology and IT',
-                      'Travel and Tourism',
-                      'Sports and Outdoor',
-                      'Arts and Entertainment',
-                      'Pet Care and Animal Care',
-                      'Non - Profit and Community',
-                      'Events and Exhibitions',
-                      'Fitness and Recreation',
-                      'Others',
-                    ],
-                    if (state.secondaryUserType == UserType.blogger) ...[
-                      'Restaurant and Hotel',
-                      'Fast Food and Street Food',
-                      'Travel',
-                      'Fashion and Apparel',
-                      'Cafe and Parlours',
-                      'Resorts ',
-                      'Pub',
-                    ],
-                  ],
-                  isDark: isDark,
-                  selectedIndex: state.categoryIndex,
-                  onPressed: (int index) {
-                    homeCubit.onCategoryChanged(index);
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<HomeCubit, HomeState>(
+          buildWhen: (previous, current) => true,
+          builder: (context, state) {
+            return Column(
+              children: [
+                // if (state.userType != UserType.user ||
+                //     state.secondaryUserType != UserType.user)
+                //   Row(
+                //     children: [
+                //       16.toHorizontalSizedBox,
+                //       Text(
+                //         "Sort By",
+                //         style: CustomTextStyle.body2B(
+                //           color:
+                //               isDark ? AppColors.neutral09 : AppColors.neutral05,
+                //         ),
+                //       ),
+                //       8.toHorizontalSizedBox,
+                //       SizedBox(
+                //         width: 160.widthMultiplier,
+                //         child: AppDropdown(
+                //           fillColor: Colors.transparent,
+                //           list: type,
+                //           callback: (dynamic value) {
+                //             homeCubit.onTabIndex(type.indexOf(value));
+                //           },
+                //           selectedValue: type[state.tabIndex],
+                //         ),
+                //       ),
+                //     ],
+                //   ),
+                // if (state.userType == UserType.user &&
+                //     state.secondaryUserType == UserType.user)
+                TabBar(
+                  padding: EdgeInsets.zero,
+                  isScrollable: false,
+                  onTap: (value) {
+                    homeCubit.onTabIndex(value);
                   },
+                  controller: _tabController,
+                  tabs: List.generate(tabList.length, (index) {
+                    return Tab(child: Text(tabList[index]));
+                  }),
+                  splashFactory: InkSplash.splashFactory,
+                  unselectedLabelColor: AppColors.neutral04,
+                  unselectedLabelStyle: CustomTextStyle.body2B(),
+                  labelStyle: CustomTextStyle.body2B(),
+                  labelColor: AppColors.primary01,
+                  indicatorColor: AppColors.primary01,
+                  indicatorSize: TabBarIndicatorSize.tab,
+                  indicatorWeight: 3.widthMultiplier,
+                  dividerColor:
+                      isDark ? AppColors.neutral09 : AppColors.neutral05,
                 ),
-              ),
-
-              // ],
-              Expanded(
-                child: Container(
-                  color: AppColors.neutral07.withOpacity(0.7),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        if (state.secondaryUserType != UserType.user) ...[
-                          4.toVerticalSizedBox,
-                          CustomRangeSliders(
-                            isTraveledMode: state.isTraveledMode,
-                          ),
-                        ],
-                        if (state.getPostApiStatus.isLoading) ...[
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical:
-                                  state.secondaryUserType != UserType.user
-                                      ? 10
-                                      : 200.heightMultiplier,
-                            ),
-                            child: Center(
-                              child: GradientCircularProgressIndicator(),
-                            ),
-                          ),
-                        ] else if ((state.userPostModel?.isEmpty == true)) ...[
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical:
-                                  state.secondaryUserType != UserType.user
-                                      ? 50
-                                      : 200.heightMultiplier,
-                              horizontal: 100.widthMultiplier,
-                            ),
-                            child: EmptyDataWidget(
-                              title:
-                                  "Be the first to post and get discovered by users around you. Your audience is waiting!",
-                            ),
-                          ),
-                        ] else ...[
-                          ...List.generate(
-                            (state.userPostModel?.length ?? 0),
-                            (index) => CommonPostWidget(
-                              commonPostWidgetDetails:
-                                  state.userPostModel?[index],
-                              enableRouting: true,
-                              isUpvoted: state.isPostUpvoted,
-                              upVotedCount: state.postTotalUpvoted,
-                              onUpvote: () {
-                                homeCubit.onLiked(
-                                  index,
-                                  state.userPostModel?[index].postId ?? '',
-                                  !(state.userPostModel?[index].isUserUpVoted ??
-                                      false),
-                                );
-                                setState(() {});
-                                homeCubit.upVotedUserPost(
-                                  state.userPostModel?[index].postId ?? '',
-                                  !(state.userPostModel?[index].isUserUpVoted ??
-                                      false),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
+                // if (state.userType == UserType.user &&
+                //     state.secondaryUserType == UserType.user) ...[
+                20.toVerticalSizedBox,
+                SizedBox(
+                  height: 38.heightMultiplier,
+                  child: tags(
+                    tags: [
+                      if (state.secondaryUserType == UserType.user) ...[
+                        'Regular',
+                        'Emergency',
+                        'Lost and Found',
+                        'Rental',
+                        'Drop A Memory',
                       ],
+                      if (state.secondaryUserType == UserType.organization) ...[
+                        'Shopping and Lifestyle',
+                        'Food and Beverage',
+                        'Health and Beauty',
+                        'Home and Livings',
+                        'Education and Training',
+                        'Real Estate and PG',
+                        'Automotive',
+                        'Technology and IT',
+                        'Travel and Tourism',
+                        'Sports and Outdoor',
+                        'Arts and Entertainment',
+                        'Pet Care and Animal Care',
+                        'Non - Profit and Community',
+                        'Events and Exhibitions',
+                        'Fitness and Recreation',
+                        'Others',
+                      ],
+                      if (state.secondaryUserType == UserType.blogger) ...[
+                        'Restaurant and Hotel',
+                        'Fast Food and Street Food',
+                        'Travel',
+                        'Fashion and Apparel',
+                        'Cafe and Parlours',
+                        'Resorts ',
+                        'Pub',
+                      ],
+                    ],
+                    isDark: isDark,
+                    selectedIndex: state.categoryIndex,
+                    onPressed: (int index) {
+                      homeCubit.onCategoryChanged(index);
+                    },
+                  ),
+                ),
+
+                // ],
+                Expanded(
+                  child: Container(
+                    color: AppColors.neutral07.withOpacity(0.7),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          if (state.secondaryUserType != UserType.user) ...[
+                            4.toVerticalSizedBox,
+                            CustomRangeSliders(
+                              isTraveledMode: state.isTraveledMode,
+                            ),
+                          ],
+                          if (state.getPostApiStatus.isLoading) ...[
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical:
+                                    state.secondaryUserType != UserType.user
+                                        ? 10
+                                        : 200.heightMultiplier,
+                              ),
+                              child: Center(
+                                child: GradientCircularProgressIndicator(),
+                              ),
+                            ),
+                          ] else if ((state.userPostModel?.isEmpty ==
+                              true)) ...[
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical:
+                                    state.secondaryUserType != UserType.user
+                                        ? 50
+                                        : 200.heightMultiplier,
+                                horizontal: 100.widthMultiplier,
+                              ),
+                              child: EmptyDataWidget(
+                                title:
+                                    "Be the first to post and get discovered by users around you. Your audience is waiting!",
+                              ),
+                            ),
+                          ] else ...[
+                            ...List.generate(
+                              (state.userPostModel?.length ?? 0),
+                              (index) => CommonPostWidget(
+                                commonPostWidgetDetails:
+                                    state.userPostModel?[index],
+                                enableRouting: true,
+                                isUpvoted: state.isPostUpvoted,
+                                upVotedCount: state.postTotalUpvoted,
+                                onUpvote: () {
+                                  homeCubit.onLiked(
+                                    index,
+                                    state.userPostModel?[index].postId ?? '',
+                                    !(state
+                                            .userPostModel?[index]
+                                            .isUserUpVoted ??
+                                        false),
+                                  );
+                                  setState(() {});
+                                  homeCubit.upVotedUserPost(
+                                    state.userPostModel?[index].postId ?? '',
+                                    !(state
+                                            .userPostModel?[index]
+                                            .isUserUpVoted ??
+                                        false),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

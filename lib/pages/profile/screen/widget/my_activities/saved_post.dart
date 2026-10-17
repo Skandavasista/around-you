@@ -89,6 +89,10 @@ class _SavedPostState extends State<SavedPost> {
               },
 
               child: CommonPostWidget(
+                // Keyed by post id, as the home feed is: removing an
+                // item otherwise leaves the next one reusing the removed
+                // row's State, including its video controller.
+                key: ValueKey(post.postId),
                 enableRouting: true,
                 commonPostWidgetDetails: post,
 

@@ -57,61 +57,67 @@ class _LocationPermissionState extends State<LocationPermissionSreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: Padding(
-        padding: EdgeInsets.all(25.widthMultiplier),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: EdgeInsets.only(
-                top: 145.heightMultiplier,
-                bottom: 45.heightMultiplier,
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(25.widthMultiplier),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(
+                  top: 145.heightMultiplier,
+                  bottom: 45.heightMultiplier,
+                ),
+                child: ImageLoader.assetSvg(ImagePath.locationPermission),
               ),
-              child: ImageLoader.assetSvg(ImagePath.locationPermission),
-            ),
-            Text(
-              LocaleKeys
-                  .we_need_it_so_we_can_show_all_the_great_posts_nearby_you
-                  .tr(),
-              style: CustomTextStyle.body3R(
-                color: isDark ? AppColors.neutral09 : AppColors.neutral10,
+              Text(
+                LocaleKeys
+                    .we_need_it_so_we_can_show_all_the_great_posts_nearby_you
+                    .tr(),
+                style: CustomTextStyle.body3R(
+                  color: isDark ? AppColors.neutral09 : AppColors.neutral10,
+                ),
               ),
-            ),
-            Spacer(),
-            BlocBuilder<OnboardingCubit, OnboardingState>(
-              builder: (context, state) {
-                return CustomButtonWidget(
-                  props: CustomButtonPropsModel(
-                    text: LocaleKeys.set_location_Services.tr(),
-                    onPressed: () async {
-                      // The affirmative action: ask now, having explained why.
-                      final permission = await _requestLocationPermission();
-                      if (!context.mounted) return;
-                      if (permission == LocationPermission.whileInUse ||
-                          permission == LocationPermission.always) {
-                        context.read<OnboardingCubit>().updateUserProfile(
-                          lat: double.parse('12.9629'),
-                          long: double.parse('77.5775'),
-                        );
-                      }
-                      // Declining must not trap the user on this screen:
-                      // onboarding continues either way, and location is asked
-                      // for again at the point it is actually needed.
-                      AppRoutes.appRouter.go(Routes.interest);
-                    },
-                    buttonType: ButtonType.primary,
-                    buttonSize: ButtonSize.large,
-                    radius: 24.radiusMultiplier,
-                    color: AppColors.secondary02,
-                    textStyle: CustomTextStyle.body2SemiBold(
-                      color: AppColors.neutral09,
+              Spacer(),
+              BlocBuilder<OnboardingCubit, OnboardingState>(
+                builder: (context, state) {
+                  return CustomButtonWidget(
+                    props: CustomButtonPropsModel(
+                      text: LocaleKeys.set_location_Services.tr(),
+                      onPressed: () async {
+                        // The affirmative action: ask now, having explained why.
+                        final permission = await _requestLocationPermission();
+                        if (!context.mounted) return;
+                        if (permission == LocationPermission.whileInUse ||
+                            permission == LocationPermission.always) {
+                          context.read<OnboardingCubit>().updateUserProfile(
+                            lat: double.parse('12.9629'),
+                            long: double.parse('77.5775'),
+                          );
+                        }
+                        // Declining must not trap the user on this screen:
+                        // onboarding continues either way, and location is asked
+                        // for again at the point it is actually needed.
+                        AppRoutes.appRouter.go(Routes.interest);
+                      },
+                      buttonType: ButtonType.primary,
+                      buttonSize: ButtonSize.large,
+                      radius: 24.radiusMultiplier,
+                      color: AppColors.secondary02,
+                      textStyle: CustomTextStyle.body2SemiBold(
+                        color: AppColors.neutral09,
+                      ),
                     ),
-                  ),
-                );
-              },
-            ),
-            20.toVerticalSizedBox,
-          ],
+                  );
+                },
+              ),
+              20.toVerticalSizedBox,
+            ],
+          ),
         ),
       ),
     );

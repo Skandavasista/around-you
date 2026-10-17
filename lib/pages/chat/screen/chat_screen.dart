@@ -78,318 +78,324 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
       ),
-      body: BlocBuilder<ChatCubit, ChatState>(
-        builder: (context, state) {
-          return SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                16.toVerticalSizedBox,
-                Container(
-                  margin: EdgeInsets.symmetric(horizontal: 60.widthMultiplier),
-                  padding: EdgeInsets.all(4.widthMultiplier),
-                  decoration: BoxDecoration(
-                    color:
-                        isDark
-                            ? AppColors.neutral02.withValues(alpha: 0.4)
-                            : AppColors.neutral08,
-                    borderRadius: BorderRadius.circular(30.radiusMultiplier),
-                    border: Border.all(
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ChatCubit, ChatState>(
+          builder: (context, state) {
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  16.toVerticalSizedBox,
+                  Container(
+                    margin: EdgeInsets.symmetric(horizontal: 60.widthMultiplier),
+                    padding: EdgeInsets.all(4.widthMultiplier),
+                    decoration: BoxDecoration(
                       color:
                           isDark
-                              ? AppColors.neutral05.withValues(alpha: 0.25)
-                              : AppColors.neutral07,
-                      width: 1,
+                              ? AppColors.neutral02.withValues(alpha: 0.4)
+                              : AppColors.neutral08,
+                      borderRadius: BorderRadius.circular(30.radiusMultiplier),
+                      border: Border.all(
+                        color:
+                            isDark
+                                ? AppColors.neutral05.withValues(alpha: 0.25)
+                                : AppColors.neutral07,
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (userTypes == UserType.blogger ||
+                            userTypes == UserType.user)
+                          Expanded(
+                            child: typeOsChatWidget(
+                              title:
+                                  userTypes == UserType.blogger
+                                      ? "User"
+                                      : "Bloggers",
+                              isSelected: state.tabIndex == 1,
+                              context: context,
+                              index: 1,
+                              controller: chatCubit,
+                              isDartMode: isDark,
+                            ),
+                          ),
+                        if (userTypes == UserType.organization ||
+                            userTypes == UserType.user)
+                          Expanded(
+                            child: typeOsChatWidget(
+                              title:
+                                  userTypes == UserType.organization
+                                      ? "User"
+                                      : "Organization",
+                              isSelected: state.tabIndex == 2,
+                              context: context,
+                              index: 2,
+                              controller: chatCubit,
+                              isDartMode: isDark,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (userTypes == UserType.blogger ||
-                          userTypes == UserType.user)
-                        Expanded(
-                          child: typeOsChatWidget(
-                            title:
-                                userTypes == UserType.blogger
-                                    ? "User"
-                                    : "Bloggers",
-                            isSelected: state.tabIndex == 1,
-                            context: context,
-                            index: 1,
-                            controller: chatCubit,
-                            isDartMode: isDark,
-                          ),
-                        ),
-                      if (userTypes == UserType.organization ||
-                          userTypes == UserType.user)
-                        Expanded(
-                          child: typeOsChatWidget(
-                            title:
-                                userTypes == UserType.organization
-                                    ? "User"
-                                    : "Organization",
-                            isSelected: state.tabIndex == 2,
-                            context: context,
-                            index: 2,
-                            controller: chatCubit,
-                            isDartMode: isDark,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 16.widthMultiplier,
-                    vertical: 16.heightMultiplier,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color:
-                                isDark
-                                    ? AppColors.neutral02.withValues(alpha: 0.4)
-                                    : AppColors.neutral08,
-                            borderRadius: BorderRadius.circular(
-                              30.radiusMultiplier,
-                            ),
-                            border: Border.all(
-                              color:
-                                  isDark
-                                      ? AppColors.primary01.withValues(
-                                        alpha: 0.5,
-                                      )
-                                      : AppColors.neutral07,
-                              width: 1.2,
-                            ),
-                          ),
-                          child: TextField(
-                            controller: state.searchText,
-                            style: CustomTextStyle.body2R(
-                              color:
-                                  isDark
-                                      ? AppColors.neutral09
-                                      : AppColors.neutral01,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: "Search chats...",
-                              hintStyle: CustomTextStyle.body2R(
-                                color: AppColors.neutral05,
-                              ),
-                              prefixIcon: Padding(
-                                padding: EdgeInsets.all(12.widthMultiplier),
-                                child: Icon(
-                                  Icons.search_rounded,
-                                  color: AppColors.primary01,
-                                  size: 22,
-                                ),
-                              ),
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
-                                vertical: 14.heightMultiplier,
-                              ),
-                            ),
-                            onChanged: (value) {
-                              chatCubit.searchChats();
-                            },
-                          ),
-                        ),
-                      ),
-                      12.toHorizontalSizedBox,
-                      GestureDetector(
-                        onTap: () {
-                          AppRoutes.appRouter.push(Routes.requestScreen);
-                        },
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 12.widthMultiplier,
-                            vertical: 8.heightMultiplier,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                isDark
-                                    ? AppColors.neutral02.withValues(alpha: 0.4)
-                                    : AppColors.neutral08,
-                            borderRadius: BorderRadius.circular(
-                              30.radiusMultiplier,
-                            ),
-                            border: Border.all(
-                              color:
-                                  isDark
-                                      ? AppColors.neutral05.withValues(
-                                        alpha: 0.25,
-                                      )
-                                      : AppColors.neutral07,
-                              width: 1,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.edit_note_rounded,
-                                size: 16.widthMultiplier,
-                                color: AppColors.primary01,
-                              ),
-                              6.toHorizontalSizedBox,
-                              Text(
-                                "Requests",
-                                style: CustomTextStyle.body4M(
-                                  color:
-                                      isDark
-                                          ? AppColors.neutral09
-                                          : AppColors.neutral01,
-                                ).copyWith(fontWeight: FontWeight.w600),
-                              ),
-                              6.toHorizontalSizedBox,
-                              Container(
-                                width: 16.widthMultiplier,
-                                height: 16.widthMultiplier,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary01,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Text(
-                                  '${state.requests.length}',
-                                  style: CustomTextStyle.body4R(
-                                    color: AppColors.neutral09,
-                                  ).copyWith(
-                                    fontSize: 10.textMultiplier,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // if (state.searchText.text.isEmpty) ...[
-                //   Padding(
-                //     padding: EdgeInsets.symmetric(
-                //       horizontal: 20.widthMultiplier,
-                //     ),
-                //     child: Text(
-                //       "Currently Active",
-                //       style: CustomTextStyle.body2B(),
-                //     ),
-                //   ),
-
-                //   SizedBox(
-                //     height: 160.widthMultiplier,
-                //     child: ListView.builder(
-                //       padding: EdgeInsets.only(
-                //         left: 20.widthMultiplier,
-                //         top: 16.heightMultiplier,
-                //       ),
-                //       shrinkWrap: true,
-                //       scrollDirection: Axis.horizontal,
-                //       itemCount: 5,
-                //       itemBuilder: (context, index) {
-                //         return Padding(
-                //           padding: EdgeInsets.only(right: 16.widthMultiplier),
-                //           child: Column(
-                //             children: [
-                //               Container(
-                //                 decoration: BoxDecoration(
-                //                   color: AppColors.primary03,
-                //                   borderRadius: BorderRadiusGeometry.circular(
-                //                     32.radiusMultiplier,
-                //                   ),
-                //                 ),
-                //                 child: ClipRRect(
-                //                   borderRadius: BorderRadiusGeometry.circular(
-                //                     24.radiusMultiplier,
-                //                   ),
-                //                   child: ImageLoader.asset(
-                //                     ImagePath.sampleChat,
-                //                     width: 90.widthMultiplier,
-                //                     height: 110.heightMultiplier,
-                //                   ),
-                //                 ),
-                //               ),
-                //               Text(
-                //                 "sdfs",
-                //                 style: CustomTextStyle.body2B(
-                //                   color: AppColors.neutral11,
-                //                 ),
-                //               ),
-                //             ],
-                //           ),
-                //         );
-                //       },
-                //     ),
-                //   ),
-                // ],
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    20.widthMultiplier,
-                    4.heightMultiplier,
-                    20.widthMultiplier,
-                    8.heightMultiplier,
-                  ),
-                  child: Text(
-                    "Recent Chats",
-                    style: CustomTextStyle.body2B(
-                      color: isDark ? AppColors.neutral09 : AppColors.neutral01,
-                    ),
-                  ),
-                ),
-                if (state.chatDetails.isEmpty) ...[
                   Padding(
                     padding: EdgeInsets.symmetric(
-                      vertical: 100.heightMultiplier,
+                      horizontal: 16.widthMultiplier,
+                      vertical: 16.heightMultiplier,
                     ),
-                    child: Center(
-                      child: EmptyDataWidget(title: 'No Chat Found!'),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral02.withValues(alpha: 0.4)
+                                      : AppColors.neutral08,
+                              borderRadius: BorderRadius.circular(
+                                30.radiusMultiplier,
+                              ),
+                              border: Border.all(
+                                color:
+                                    isDark
+                                        ? AppColors.primary01.withValues(
+                                          alpha: 0.5,
+                                        )
+                                        : AppColors.neutral07,
+                                width: 1.2,
+                              ),
+                            ),
+                            child: TextField(
+                              controller: state.searchText,
+                              style: CustomTextStyle.body2R(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral09
+                                        : AppColors.neutral01,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: "Search chats...",
+                                hintStyle: CustomTextStyle.body2R(
+                                  color: AppColors.neutral05,
+                                ),
+                                prefixIcon: Padding(
+                                  padding: EdgeInsets.all(12.widthMultiplier),
+                                  child: Icon(
+                                    Icons.search_rounded,
+                                    color: AppColors.primary01,
+                                    size: 22,
+                                  ),
+                                ),
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(
+                                  vertical: 14.heightMultiplier,
+                                ),
+                              ),
+                              onChanged: (value) {
+                                chatCubit.searchChats();
+                              },
+                            ),
+                          ),
+                        ),
+                        12.toHorizontalSizedBox,
+                        GestureDetector(
+                          onTap: () {
+                            AppRoutes.appRouter.push(Routes.requestScreen);
+                          },
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 12.widthMultiplier,
+                              vertical: 8.heightMultiplier,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  isDark
+                                      ? AppColors.neutral02.withValues(alpha: 0.4)
+                                      : AppColors.neutral08,
+                              borderRadius: BorderRadius.circular(
+                                30.radiusMultiplier,
+                              ),
+                              border: Border.all(
+                                color:
+                                    isDark
+                                        ? AppColors.neutral05.withValues(
+                                          alpha: 0.25,
+                                        )
+                                        : AppColors.neutral07,
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.edit_note_rounded,
+                                  size: 16.widthMultiplier,
+                                  color: AppColors.primary01,
+                                ),
+                                6.toHorizontalSizedBox,
+                                Text(
+                                  "Requests",
+                                  style: CustomTextStyle.body4M(
+                                    color:
+                                        isDark
+                                            ? AppColors.neutral09
+                                            : AppColors.neutral01,
+                                  ).copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                6.toHorizontalSizedBox,
+                                Container(
+                                  width: 16.widthMultiplier,
+                                  height: 16.widthMultiplier,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary01,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Text(
+                                    '${state.requests.length}',
+                                    style: CustomTextStyle.body4R(
+                                      color: AppColors.neutral09,
+                                    ).copyWith(
+                                      fontSize: 10.textMultiplier,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ] else ...[
-                  ListView.builder(
-                    shrinkWrap: true,
-                    physics: NeverScrollableScrollPhysics(),
-                    itemCount: state.chatDetails.length,
-                    itemBuilder: (context, index) {
-                      if ((state.chatDetails[index]['status'] == 'accepted' ||
-                              state.chatDetails[index]['status'] ==
-                                  'pending') &&
-                          state.chatDetails[index]['userType'] ==
-                              userType(state.tabIndex)) {
-                        return ChatCard(
-                          lastMessage: state.chatDetails[index]['lastMessage'],
-                          lastTime:
-                              (state.chatDetails[index]['lastTimestamp']
-                                      as Timestamp)
-                                  .toDate()
-                                  .toHHMM,
-                          lastDate:
-                              (state.chatDetails[index]['lastTimestamp']
-                                      as Timestamp)
-                                  .toDate()
-                                  .toDDMMM,
+                  // if (state.searchText.text.isEmpty) ...[
+                  //   Padding(
+                  //     padding: EdgeInsets.symmetric(
+                  //       horizontal: 20.widthMultiplier,
+                  //     ),
+                  //     child: Text(
+                  //       "Currently Active",
+                  //       style: CustomTextStyle.body2B(),
+                  //     ),
+                  //   ),
 
-                          userName: state.chatDetails[index]['otherUserName'],
-                          image: state.chatDetails[index]['otherUserPhoto'],
-                          unReadCount: state.chatDetails[index]['unreadCount'],
-                          chatId: state.chatDetails[index]['chatId'],
-                          userId: state.chatDetails[index]['otherUserId'],
-                          guard:
-                              state.chatGuard[state.chatDetails[index]['otherUserId']],
-                        );
-                      }
-                      return SizedBox();
-                    },
+                  //   SizedBox(
+                  //     height: 160.widthMultiplier,
+                  //     child: ListView.builder(
+                  //       padding: EdgeInsets.only(
+                  //         left: 20.widthMultiplier,
+                  //         top: 16.heightMultiplier,
+                  //       ),
+                  //       shrinkWrap: true,
+                  //       scrollDirection: Axis.horizontal,
+                  //       itemCount: 5,
+                  //       itemBuilder: (context, index) {
+                  //         return Padding(
+                  //           padding: EdgeInsets.only(right: 16.widthMultiplier),
+                  //           child: Column(
+                  //             children: [
+                  //               Container(
+                  //                 decoration: BoxDecoration(
+                  //                   color: AppColors.primary03,
+                  //                   borderRadius: BorderRadiusGeometry.circular(
+                  //                     32.radiusMultiplier,
+                  //                   ),
+                  //                 ),
+                  //                 child: ClipRRect(
+                  //                   borderRadius: BorderRadiusGeometry.circular(
+                  //                     24.radiusMultiplier,
+                  //                   ),
+                  //                   child: ImageLoader.asset(
+                  //                     ImagePath.sampleChat,
+                  //                     width: 90.widthMultiplier,
+                  //                     height: 110.heightMultiplier,
+                  //                   ),
+                  //                 ),
+                  //               ),
+                  //               Text(
+                  //                 "sdfs",
+                  //                 style: CustomTextStyle.body2B(
+                  //                   color: AppColors.neutral11,
+                  //                 ),
+                  //               ),
+                  //             ],
+                  //           ),
+                  //         );
+                  //       },
+                  //     ),
+                  //   ),
+                  // ],
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      20.widthMultiplier,
+                      4.heightMultiplier,
+                      20.widthMultiplier,
+                      8.heightMultiplier,
+                    ),
+                    child: Text(
+                      "Recent Chats",
+                      style: CustomTextStyle.body2B(
+                        color: isDark ? AppColors.neutral09 : AppColors.neutral01,
+                      ),
+                    ),
                   ),
+                  if (state.chatDetails.isEmpty) ...[
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: 100.heightMultiplier,
+                      ),
+                      child: Center(
+                        child: EmptyDataWidget(title: 'No Chat Found!'),
+                      ),
+                    ),
+                  ] else ...[
+                    ListView.builder(
+                      shrinkWrap: true,
+                      physics: NeverScrollableScrollPhysics(),
+                      itemCount: state.chatDetails.length,
+                      itemBuilder: (context, index) {
+                        if ((state.chatDetails[index]['status'] == 'accepted' ||
+                                state.chatDetails[index]['status'] ==
+                                    'pending') &&
+                            state.chatDetails[index]['userType'] ==
+                                userType(state.tabIndex)) {
+                          return ChatCard(
+                            lastMessage: state.chatDetails[index]['lastMessage'],
+                            lastTime:
+                                (state.chatDetails[index]['lastTimestamp']
+                                        as Timestamp)
+                                    .toDate()
+                                    .toHHMM,
+                            lastDate:
+                                (state.chatDetails[index]['lastTimestamp']
+                                        as Timestamp)
+                                    .toDate()
+                                    .toDDMMM,
+
+                            userName: state.chatDetails[index]['otherUserName'],
+                            image: state.chatDetails[index]['otherUserPhoto'],
+                            unReadCount: state.chatDetails[index]['unreadCount'],
+                            chatId: state.chatDetails[index]['chatId'],
+                            userId: state.chatDetails[index]['otherUserId'],
+                            guard:
+                                state.chatGuard[state.chatDetails[index]['otherUserId']],
+                          );
+                        }
+                        return SizedBox();
+                      },
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }

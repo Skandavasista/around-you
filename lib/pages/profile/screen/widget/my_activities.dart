@@ -72,110 +72,116 @@ class _MyActivitiesState extends State<MyActivities>
             ),
           ),
         ),
-        body: BlocBuilder<ProfileCubit, ProfileState>(
-          builder: (context, state) {
-            return Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 16.widthMultiplier,
-                    vertical: 16.heightMultiplier,
-                  ),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () {
-                          profileCubit.onPostTypeChange(0);
-                        },
-                        child: postType(
-                          type: "Saved Post",
-                          isSelected: state.postType == 0,
+        body: SafeArea(
+          // Bottom inset only: keeps anything pinned to the bottom - a Continue
+          // button, an input bar, a sign-in link - clear of the system navigation
+          // bar. top is false because the top inset is already handled.
+          top: false,
+          child: BlocBuilder<ProfileCubit, ProfileState>(
+            builder: (context, state) {
+              return Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 16.widthMultiplier,
+                      vertical: 16.heightMultiplier,
+                    ),
+                    child: Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            profileCubit.onPostTypeChange(0);
+                          },
+                          child: postType(
+                            type: "Saved Post",
+                            isSelected: state.postType == 0,
+                          ),
                         ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          profileCubit.onPostTypeChange(1);
-                        },
-                        child: postType(
-                          type: "Liked Post",
-                          isSelected: state.postType == 1,
+                        GestureDetector(
+                          onTap: () {
+                            profileCubit.onPostTypeChange(1);
+                          },
+                          child: postType(
+                            type: "Liked Post",
+                            isSelected: state.postType == 1,
+                          ),
                         ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          profileCubit.onPostTypeChange(2);
-                        },
-                        child: postType(
-                          type: "Comments",
-                          isSelected: state.postType == 2,
+                        GestureDetector(
+                          onTap: () {
+                            profileCubit.onPostTypeChange(2);
+                          },
+                          child: postType(
+                            type: "Comments",
+                            isSelected: state.postType == 2,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                TabBar(
-                  padding: EdgeInsets.zero,
-                  isScrollable: false,
-                  onTap: (value) {
-                    profileCubit.onUserTypeChanged(value);
-                  },
-                  controller: _tabController,
-                  tabs: List.generate(tabList.length, (index) {
-                    return Tab(child: Text(tabList[index]));
-                  }),
-                  splashFactory: InkSplash.splashFactory,
-                  unselectedLabelColor:
-                      isTraveledMode
-                          ? AppColors.neutral09
-                          : AppColors.neutral04,
-                  unselectedLabelStyle: CustomTextStyle.body3M().copyWith(
-                    fontSize: 11.widthMultiplier,
-                  ),
-                  labelStyle: CustomTextStyle.body3M().copyWith(
-                    fontSize: 11.widthMultiplier,
-                  ),
-                  labelColor:
-                      isTraveledMode
-                          ? Color(0XFF05B125)
-                          : AppColors.supporting17,
-                  indicatorColor:
-                      isTraveledMode
-                          ? AppColors.supporting17
-                          : AppColors.primary01,
-                  indicatorSize: TabBarIndicatorSize.tab,
-                  indicatorWeight: 3.widthMultiplier,
-                  dividerColor:
-                      isTraveledMode
-                          ? AppColors.neutral01
-                          : AppColors.neutral05,
-                ),
-                10.toVerticalSizedBox,
-                Expanded(
-                  child: TabBarView(
-                    physics: const NeverScrollableScrollPhysics(),
+                  TabBar(
+                    padding: EdgeInsets.zero,
+                    isScrollable: false,
+                    onTap: (value) {
+                      profileCubit.onUserTypeChanged(value);
+                    },
                     controller: _tabController,
-                    children: [
-                      state.postType == 0
-                          ? SavedPost()
-                          : state.postType == 1
-                          ? VotedPost()
-                          : PostComment(),
-                      state.postType == 0
-                          ? SavedPost()
-                          : state.postType == 1
-                          ? VotedPost()
-                          : PostComment(),
-                      state.postType == 0
-                          ? SavedPost()
-                          : state.postType == 1
-                          ? VotedPost()
-                          : PostComment(),
-                    ],
+                    tabs: List.generate(tabList.length, (index) {
+                      return Tab(child: Text(tabList[index]));
+                    }),
+                    splashFactory: InkSplash.splashFactory,
+                    unselectedLabelColor:
+                        isTraveledMode
+                            ? AppColors.neutral09
+                            : AppColors.neutral04,
+                    unselectedLabelStyle: CustomTextStyle.body3M().copyWith(
+                      fontSize: 11.widthMultiplier,
+                    ),
+                    labelStyle: CustomTextStyle.body3M().copyWith(
+                      fontSize: 11.widthMultiplier,
+                    ),
+                    labelColor:
+                        isTraveledMode
+                            ? Color(0XFF05B125)
+                            : AppColors.supporting17,
+                    indicatorColor:
+                        isTraveledMode
+                            ? AppColors.supporting17
+                            : AppColors.primary01,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicatorWeight: 3.widthMultiplier,
+                    dividerColor:
+                        isTraveledMode
+                            ? AppColors.neutral01
+                            : AppColors.neutral05,
                   ),
-                ),
-              ],
-            );
-          },
+                  10.toVerticalSizedBox,
+                  Expanded(
+                    child: TabBarView(
+                      physics: const NeverScrollableScrollPhysics(),
+                      controller: _tabController,
+                      children: [
+                        state.postType == 0
+                            ? SavedPost()
+                            : state.postType == 1
+                            ? VotedPost()
+                            : PostComment(),
+                        state.postType == 0
+                            ? SavedPost()
+                            : state.postType == 1
+                            ? VotedPost()
+                            : PostComment(),
+                        state.postType == 0
+                            ? SavedPost()
+                            : state.postType == 1
+                            ? VotedPost()
+                            : PostComment(),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

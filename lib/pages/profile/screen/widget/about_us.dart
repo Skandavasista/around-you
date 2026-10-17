@@ -26,22 +26,28 @@ class AboutUs extends StatelessWidget {
         title: Text("About Us", style: CustomTextStyle.body1B()),
         backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(
-          horizontal: 16.widthMultiplier,
-          vertical: 16.heightMultiplier,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "Around You is an AI-powered hyperlocal discovery platform that "
-              "helps people discover what's happening around them in real time.",
-              style: CustomTextStyle.body2R(),
-            ),
-            16.toVerticalSizedBox,
-            ..._features.map((feature) => _FeatureItem(text: feature)),
-          ],
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.symmetric(
+            horizontal: 16.widthMultiplier,
+            vertical: 16.heightMultiplier,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Around You is an AI-powered hyperlocal discovery platform that "
+                "helps people discover what's happening around them in real time.",
+                style: CustomTextStyle.body2R(),
+              ),
+              16.toVerticalSizedBox,
+              ..._features.map((feature) => _FeatureItem(text: feature)),
+            ],
+          ),
         ),
       ),
     );

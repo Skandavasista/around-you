@@ -97,6 +97,12 @@ abstract class ImagePath {
   static const goldMedal = "assets/images/gold_medals.png";
   static const arrowss = "assets/images/Arrow.png";
   static const travel = "assets/lotties/travel.gif";
+
+  /// Paper-plane take-off shown while travel mode is switching on.
+  ///
+  /// A real Lottie, unlike [travel] which is a GIF despite living in the
+  /// lotties folder: 14 KB against 231 KB, and it stays sharp at any size.
+  static const travelLottie = "assets/lotties/travel.json";
   static const sb = "assets/images/sb.png";
   static const so = "assets/images/so.png";
   static const mapLogo = "assets/images/map_logo.png";

@@ -16,6 +16,7 @@ import 'package:around_you/constants/image_path.dart';
 import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
 import 'package:around_you/utils/image_loader.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -28,6 +29,15 @@ class PostCommentByIdScreen extends StatefulWidget {
 }
 
 class _PostCommentByIdScreenState extends State<PostCommentByIdScreen> {
+  /// Opens the Community Guidelines from the notice above the composer.
+  ///
+  /// Held as a field and disposed below: a recognizer created inside build
+  /// would leak one per rebuild.
+  late final TapGestureRecognizer _guidelinesRecognizer =
+      TapGestureRecognizer()
+        ..onTap =
+            () => AppRoutes.appRouter.push(Routes.communityGuidelines);
+
   late final HomeCubit homeCubit;
 
   /// Owned by the screen so it survives rebuilds.
@@ -41,6 +51,7 @@ class _PostCommentByIdScreenState extends State<PostCommentByIdScreen> {
 
   @override
   void dispose() {
+    _guidelinesRecognizer.dispose();
     _composerFocusNode.dispose();
     super.dispose();
   }
@@ -79,274 +90,283 @@ class _PostCommentByIdScreenState extends State<PostCommentByIdScreen> {
       backgroundColor: isDark ? AppColors.neutral10 : AppColors.neutral09,
       // Tapping outside the composer dismisses the keyboard instead of
       // leaving it up. Translucent so taps still reach the post and comments.
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-        child: BlocBuilder<HomeCubit, HomeState>(
-          builder: (context, state) {
-            if (state.postByIdApiStatus.isLoading) {
-              return GradientCircularProgressIndicator();
-            }
-            if (state.postById == null) {
-              return Center(
-                child: EmptyDataWidget(title: "Something went wrong!"),
-              );
-            }
-            return Column(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        CommonPostWidget(
-                          commonPostWidgetDetails: state.postById,
-                          isFromPostByIdScreen: true,
-                          hideOption: false,
-                          onUpvote: () {
-                            homeCubit.onPostUpvoted(
-                              (state.postById?.upVoteCount ?? 0) + 1,
-                              true,
-                            );
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+          child: BlocBuilder<HomeCubit, HomeState>(
+            builder: (context, state) {
+              if (state.postByIdApiStatus.isLoading) {
+                return GradientCircularProgressIndicator();
+              }
+              if (state.postById == null) {
+                return Center(
+                  child: EmptyDataWidget(title: "Something went wrong!"),
+                );
+              }
+              return Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          CommonPostWidget(
+                            commonPostWidgetDetails: state.postById,
+                            isFromPostByIdScreen: true,
+                            hideOption: false,
+                            onUpvote: () {
+                              homeCubit.onPostUpvoted(
+                                (state.postById?.upVoteCount ?? 0) + 1,
+                                true,
+                              );
 
-                            if ((state.postById?.isUserPost ?? false) &&
-                                state.userType == UserType.user) {
-                              if (state.secondaryUserType == UserType.user &&
+                              if ((state.postById?.isUserPost ?? false) &&
                                   state.userType == UserType.user) {
-                                homeCubit.upVotedUserPost(
+                                if (state.secondaryUserType == UserType.user &&
+                                    state.userType == UserType.user) {
+                                  homeCubit.upVotedUserPost(
+                                    state.postById?.postId ?? '',
+                                    !(state.postById?.isUserUpVoted ?? false),
+                                    isUserById: true,
+                                  );
+                                } else if (state.secondaryUserType ==
+                                        UserType.organization &&
+                                    state.userType == UserType.user) {
+                                  homeCubit.upVotedUserOrgsPostId(
+                                    state.postById?.postId ?? '',
+                                    !(state.postById?.isUserUpVoted ?? false),
+                                    isUserById: true,
+                                  );
+                                } else if (state.secondaryUserType ==
+                                        UserType.blogger &&
+                                    state.userType == UserType.user) {
+                                  homeCubit.upVotedUserBlogsPostPostId(
+                                    state.postById?.postId ?? '',
+                                    !(state.postById?.isUserUpVoted ?? false),
+                                    isUserById: true,
+                                  );
+                                }
+                              } else if ((state.postById?.isBloggerPost ??
+                                      false) &&
+                                  state.userType == UserType.blogger) {
+                                homeCubit.upVotedBlogsPost(
                                   state.postById?.postId ?? '',
                                   !(state.postById?.isUserUpVoted ?? false),
                                   isUserById: true,
                                 );
-                              } else if (state.secondaryUserType ==
-                                      UserType.organization &&
-                                  state.userType == UserType.user) {
-                                homeCubit.upVotedUserOrgsPostId(
-                                  state.postById?.postId ?? '',
-                                  !(state.postById?.isUserUpVoted ?? false),
-                                  isUserById: true,
-                                );
-                              } else if (state.secondaryUserType ==
-                                      UserType.blogger &&
-                                  state.userType == UserType.user) {
-                                homeCubit.upVotedUserBlogsPostPostId(
+                              } else if ((state.postById?.isOrganizationPost ??
+                                      false) &&
+                                  state.userType == UserType.organization) {
+                                homeCubit.upVotedOrgsPost(
                                   state.postById?.postId ?? '',
                                   !(state.postById?.isUserUpVoted ?? false),
                                   isUserById: true,
                                 );
                               }
-                            } else if ((state.postById?.isBloggerPost ??
-                                    false) &&
-                                state.userType == UserType.blogger) {
-                              homeCubit.upVotedBlogsPost(
-                                state.postById?.postId ?? '',
-                                !(state.postById?.isUserUpVoted ?? false),
-                                isUserById: true,
+                            },
+                            onSave: () {
+                              context.read<HomeCubit>().onSaveUserPost(
+                                postId: state.postById?.postId ?? '',
+                                postType: '${state.postById?.postType ?? 0}',
+                                index: 0,
+                                isPostById: true,
                               );
-                            } else if ((state.postById?.isOrganizationPost ??
-                                    false) &&
-                                state.userType == UserType.organization) {
-                              homeCubit.upVotedOrgsPost(
-                                state.postById?.postId ?? '',
-                                !(state.postById?.isUserUpVoted ?? false),
-                                isUserById: true,
+                            },
+                            onFollow: () {
+                              context.read<HomeCubit>().followUser(
+                                bloggerId: state.postById?.userId ?? '',
+                                isFollow: true,
+                                index: 0,
+                                fromPostByIdScreen: true,
                               );
-                            }
-                          },
-                          onSave: () {
-                            context.read<HomeCubit>().onSaveUserPost(
-                              postId: state.postById?.postId ?? '',
-                              postType: '${state.postById?.postType ?? 0}',
-                              index: 0,
-                              isPostById: true,
-                            );
-                          },
-                          onFollow: () {
-                            context.read<HomeCubit>().followUser(
-                              bloggerId: state.postById?.userId ?? '',
-                              isFollow: true,
-                              index: 0,
-                              fromPostByIdScreen: true,
-                            );
-                            setState(() {});
-                          },
-                          onUnFollow: () {
-                            context.read<HomeCubit>().followUser(
-                              bloggerId: state.postById?.userId ?? '',
-                              isFollow: false,
-                              index: 0,
-                              fromPostByIdScreen: true,
-                            );
-                            setState(() {});
-                          },
-                          onUnsave: () {
-                            context.read<HomeCubit>().onUnsaveUserPost(
-                              postId: state.postById?.postId ?? '',
+                              setState(() {});
+                            },
+                            onUnFollow: () {
+                              context.read<HomeCubit>().followUser(
+                                bloggerId: state.postById?.userId ?? '',
+                                isFollow: false,
+                                index: 0,
+                                fromPostByIdScreen: true,
+                              );
+                              setState(() {});
+                            },
+                            onUnsave: () {
+                              context.read<HomeCubit>().onUnsaveUserPost(
+                                postId: state.postById?.postId ?? '',
 
-                              index: 0,
-                              isPostById: true,
-                            );
-                            setState(() {});
-                          },
-                        ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 16.widthMultiplier,
+                                index: 0,
+                                isPostById: true,
+                              );
+                              setState(() {});
+                            },
                           ),
-                          child: RichText(
-                            text: TextSpan(
-                              text:
-                                  "Remember to keep comments respectful and to follow our ",
-                              style: CustomTextStyle.body2B(
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 16.widthMultiplier,
+                            ),
+                            child: RichText(
+                              text: TextSpan(
+                                text:
+                                    "Remember to keep comments respectful and to follow our ",
+                                style: CustomTextStyle.body2B(
+                                  color:
+                                      isDark
+                                          ? AppColors.neutral09
+                                          : AppColors.neutral10,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: "Community Guidelines",
+                                    // Was styled as a link but had no
+                                    // recognizer, so tapping it did nothing.
+                                    recognizer: _guidelinesRecognizer,
+                                    style: CustomTextStyle.body2B(
+                                      color: AppColors.lightBg,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          8.toVerticalSizedBox,
+                          // Padding(
+                          //   padding: EdgeInsets.symmetric(
+                          //     horizontal: 16.widthMultiplier,
+                          //     vertical: 8.widthMultiplier,
+                          //   ),
+                          //   child: Row(
+                          //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          //     children: [
+                          //       Text(
+                          //         "Enable Anonymous Comment",
+                          //         style: CustomTextStyle.body2B(
+                          //           color: AppColors.primary01,
+                          //         ),
+                          //       ),
+                          //       Transform.scale(
+                          //         scale: 1,
+                          //         child: Switch(
+                          //           value: state.isVisible,
+                          //           onChanged: (value) {
+                          //             homeCubit.onVisibilityChanged(value);
+                          //           },
+                          //           activeColor: AppColors.neutral09,
+                          //           activeTrackColor: AppColors.primary01,
+                          //         ),
+                          //       ),
+                          //     ],
+                          //   ),
+                          // ),
+                          ...state.postComment.map(
+                            (comment) => commentWidget(
+                              isUserPost: comment.entityType == 'user',
+                              isOrganizationPost:
+                                  comment.entityType == 'organization',
+
+                              isBloggerPost: comment.entityType == 'blogger',
+                              orgIsVerified: comment.orgIsVerified,
+                              blogIsVerified: comment.blogIsVerified,
+                              isDark: isDark || isTravelMode,
+                              name:
+                                  (state.postById?.isOrganizationPost ?? false)
+                                      ? (comment.entityName ?? '')
+                                      : comment.entityFullname ?? '',
+                              comment: comment.commentText ?? '',
+                              commentId: comment.commentId ?? '',
+                              dateTime:
+                                  comment.datetime?.toLocal().timeAgo() ?? '',
+                              replies: comment.replies,
+                              imagePath: comment.profilePic ?? '',
+                              userId: comment.userId ?? comment.entityId ?? '',
+                              commentUserId: comment.userId ?? '',
+                              entityType: comment.entityType ?? '',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Container(
+                    margin: EdgeInsets.symmetric(vertical: 12.heightMultiplier),
+                    padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.neutral01 : AppColors.neutral09,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.neutral06),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: state.commentController,
+                            focusNode: _composerFocusNode,
+                            onChanged: (value) {
+                              homeCubit.showSendButton();
+                            },
+                            decoration: InputDecoration(
+                              hintText: state.commentHint,
+
+                              hintStyle: CustomTextStyle.body1B(
                                 color:
                                     isDark
                                         ? AppColors.neutral09
-                                        : AppColors.neutral10,
+                                        : AppColors.neutral01,
                               ),
-                              children: [
-                                TextSpan(
-                                  text: "Community Guidelines",
-                                  style: CustomTextStyle.body2B(
-                                    color: AppColors.lightBg,
-                                  ),
-                                ),
-                              ],
+                              border: InputBorder.none,
                             ),
                           ),
                         ),
-                        8.toVerticalSizedBox,
-                        // Padding(
-                        //   padding: EdgeInsets.symmetric(
-                        //     horizontal: 16.widthMultiplier,
-                        //     vertical: 8.widthMultiplier,
-                        //   ),
-                        //   child: Row(
-                        //     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        //     children: [
-                        //       Text(
-                        //         "Enable Anonymous Comment",
-                        //         style: CustomTextStyle.body2B(
-                        //           color: AppColors.primary01,
-                        //         ),
-                        //       ),
-                        //       Transform.scale(
-                        //         scale: 1,
-                        //         child: Switch(
-                        //           value: state.isVisible,
-                        //           onChanged: (value) {
-                        //             homeCubit.onVisibilityChanged(value);
-                        //           },
-                        //           activeColor: AppColors.neutral09,
-                        //           activeTrackColor: AppColors.primary01,
-                        //         ),
-                        //       ),
-                        //     ],
-                        //   ),
-                        // ),
-                        ...state.postComment.map(
-                          (comment) => commentWidget(
-                            isUserPost: comment.entityType == 'user',
-                            isOrganizationPost:
-                                comment.entityType == 'organization',
-
-                            isBloggerPost: comment.entityType == 'blogger',
-                            orgIsVerified: comment.orgIsVerified,
-                            blogIsVerified: comment.blogIsVerified,
-                            isDark: isDark || isTravelMode,
-                            name:
-                                (state.postById?.isOrganizationPost ?? false)
-                                    ? (comment.entityName ?? '')
-                                    : comment.entityFullname ?? '',
-                            comment: comment.commentText ?? '',
-                            commentId: comment.commentId ?? '',
-                            dateTime:
-                                comment.datetime?.toLocal().timeAgo() ?? '',
-                            replies: comment.replies,
-                            imagePath: comment.profilePic ?? '',
-                            userId: comment.userId ?? comment.entityId ?? '',
-                            commentUserId: comment.userId ?? '',
-                            entityType: comment.entityType ?? '',
+                        // Visible only while replying: the only way back
+                        // to a normal comment without sending this one.
+                        if (state.commentId.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Cancel reply',
+                            onPressed: homeCubit.cancelReply,
+                            icon: Icon(
+                              Icons.close,
+                              size: 20,
+                              color: AppColors.neutral05,
+                            ),
                           ),
-                        ),
+                        if (state.showSendButton)
+                          IconButton(
+                            // Disabled while a send is in flight so a double tap
+                            // can't post the comment twice. The cubit guards this
+                            // too; this is what makes the button look inert.
+                            onPressed:
+                                state.postCommentApiStatus == ApiStatus.loading
+                                    ? null
+                                    : () {
+                                      // Was a three-branch if/else with no else,
+                                      // keyed on flags that mixed "who I am" with
+                                      // "what the post is" — so from a
+                                      // notification some combinations matched
+                                      // nothing and the button did nothing at all.
+                                      homeCubit.submitCommentForPost(
+                                        state.postById,
+                                        isPostById: true,
+                                      );
+                                    },
+                            icon:
+                                state.postCommentApiStatus == ApiStatus.loading
+                                    ? const GradientCircularProgressIndicator()
+                                    : Icon(
+                                      Icons.send,
+                                      color: Colors.grey.shade700,
+                                    ),
+                          ),
                       ],
                     ),
                   ),
-                ),
-                Container(
-                  margin: EdgeInsets.symmetric(vertical: 12.heightMultiplier),
-                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.neutral01 : AppColors.neutral09,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.neutral06),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: state.commentController,
-                          focusNode: _composerFocusNode,
-                          onChanged: (value) {
-                            homeCubit.showSendButton();
-                          },
-                          decoration: InputDecoration(
-                            hintText: state.commentHint,
-
-                            hintStyle: CustomTextStyle.body1B(
-                              color:
-                                  isDark
-                                      ? AppColors.neutral09
-                                      : AppColors.neutral01,
-                            ),
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                      // Visible only while replying: the only way back
-                      // to a normal comment without sending this one.
-                      if (state.commentId.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Cancel reply',
-                          onPressed: homeCubit.cancelReply,
-                          icon: Icon(
-                            Icons.close,
-                            size: 20,
-                            color: AppColors.neutral05,
-                          ),
-                        ),
-                      if (state.showSendButton)
-                        IconButton(
-                          // Disabled while a send is in flight so a double tap
-                          // can't post the comment twice. The cubit guards this
-                          // too; this is what makes the button look inert.
-                          onPressed:
-                              state.postCommentApiStatus == ApiStatus.loading
-                                  ? null
-                                  : () {
-                                    // Was a three-branch if/else with no else,
-                                    // keyed on flags that mixed "who I am" with
-                                    // "what the post is" — so from a
-                                    // notification some combinations matched
-                                    // nothing and the button did nothing at all.
-                                    homeCubit.submitCommentForPost(
-                                      state.postById,
-                                      isPostById: true,
-                                    );
-                                  },
-                          icon:
-                              state.postCommentApiStatus == ApiStatus.loading
-                                  ? const GradientCircularProgressIndicator()
-                                  : Icon(
-                                    Icons.send,
-                                    color: Colors.grey.shade700,
-                                  ),
-                        ),
-                    ],
-                  ),
-                ),
-                30.toVerticalSizedBox,
-              ],
-            );
-          },
+                  30.toVerticalSizedBox,
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

@@ -1,6 +1,8 @@
 import 'dart:developer';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:around_you/constants/constants.dart';
 import 'package:around_you/core/api_client/api_client.dart';
 import 'package:around_you/core/user_notifier/user_cubit.dart';
@@ -71,6 +73,25 @@ class OnboardingCubit extends Cubit<OnboardingState> {
         credential,
       );
 
+      final firebaseIdToken = await _completeFirebaseSignIn(
+        userCredential,
+      );
+      emit(state.copyWith(googleLoginApiStatus: ApiStatus.success));
+      return firebaseIdToken;
+    } catch (e, stackTrace) {
+      emit(state.copyWith(googleLoginApiStatus: ApiStatus.failed));
+      log("❌ Google Sign-In Failed", error: e, stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  /// Everything that happens after a provider credential becomes a Firebase
+  /// session: ID token, Firestore user document, and routing.
+  ///
+  /// Shared by Google and Apple so the two cannot drift. Lifted unchanged out
+  /// of signInWithGoogleAndGetFirebaseToken; the caller emits its own success
+  /// status afterwards, exactly as before.
+  Future<String?> _completeFirebaseSignIn(UserCredential userCredential) async {
       final firebaseUser = userCredential.user;
       if (firebaseUser == null) throw Exception("Firebase user is null");
 
@@ -134,11 +155,116 @@ class OnboardingCubit extends Cubit<OnboardingState> {
         AppRoutes.appRouter.go(Routes.whatBringAroundYou);
       }
 
-      emit(state.copyWith(googleLoginApiStatus: ApiStatus.success));
       return firebaseIdToken;
+  }
+
+  /// Sign in with Apple.
+  ///
+  /// Required by App Store Review Guideline 4.8 wherever a third-party login
+  /// is offered, which Google Sign-In is.
+  ///
+  /// Apple hands over the user's name ONLY on the very first authorisation and
+  /// never again, so it is written to the Firebase profile immediately —
+  /// otherwise the account is left permanently nameless. Apple also lets
+  /// people hide their real address, in which case the email is a private
+  /// relay that still delivers.
+  Future<String?> signInWithAppleAndGetFirebaseToken() async {
+    emit(state.copyWith(appleLoginApiStatus: ApiStatus.loading));
+    try {
+      final appleCredential = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+      );
+
+      final oauthCredential = OAuthProvider('apple.com').credential(
+        idToken: appleCredential.identityToken,
+        accessToken: appleCredential.authorizationCode,
+      );
+
+      final userCredential = await _auth.signInWithCredential(oauthCredential);
+
+      // First authorisation only: Apple will not send these again.
+      final given = appleCredential.givenName ?? '';
+      final family = appleCredential.familyName ?? '';
+      final fullName = [given, family].where((p) => p.isNotEmpty).join(' ');
+      if (fullName.isNotEmpty &&
+          (userCredential.user?.displayName ?? '').isEmpty) {
+        await userCredential.user?.updateDisplayName(fullName);
+        await userCredential.user?.reload();
+      }
+
+      final firebaseIdToken = await _completeFirebaseSignIn(userCredential);
+      emit(state.copyWith(appleLoginApiStatus: ApiStatus.success));
+      return firebaseIdToken;
+    } on SignInWithAppleAuthorizationException catch (e) {
+      // Cancelling is not a failure; treat it as a no-op so the button resets
+      // without showing an error.
+      emit(
+        state.copyWith(
+          appleLoginApiStatus:
+              e.code == AuthorizationErrorCode.canceled
+                  ? ApiStatus.int
+                  : ApiStatus.failed,
+        ),
+      );
+      return null;
     } catch (e, stackTrace) {
-      emit(state.copyWith(googleLoginApiStatus: ApiStatus.failed));
-      log("❌ Google Sign-In Failed", error: e, stackTrace: stackTrace);
+      emit(state.copyWith(appleLoginApiStatus: ApiStatus.failed));
+      log("Apple Sign-In failed", error: e, stackTrace: stackTrace);
+      return null;
+    }
+  }
+
+  /// The FCM token, or null when the device cannot give one yet.
+  ///
+  /// On iOS getToken() throws [firebase_messaging/apns-token-not-set] until
+  /// APNs has registered the device, which needs the aps-environment
+  /// entitlement, a real device, and a network round trip. That threw inside
+  /// the try block of every profile-creation method, so a missing push token
+  /// silently aborted sign-up — the screen never advanced. Android has no such
+  /// step, which is why it only happened on iOS.
+  ///
+  /// A push token is not worth failing account creation over: the account is
+  /// created without one, and the token is sent on the next profile update or
+  /// refresh.
+  Future<String?> _fcmTokenOrNull() async {
+    try {
+      final messaging = FirebaseMessaging.instance;
+
+      // iOS hands FCM the APNs token asynchronously after launch, and
+      // getToken() throws apns-token-not-set until it arrives. Waiting briefly
+      // wins the race in the normal case rather than giving up on a token the
+      // device is about to produce.
+      //
+      // Deliberately NOT calling requestPermission here: that belongs to the
+      // permission disclosure screen, which Google Play requires to precede
+      // the system dialog. Asking from inside a token helper would put the
+      // prompt in the middle of sign-up with no explanation.
+      //
+      // Capped at about two seconds. This runs while the user waits on the
+      // Continue button, and a missing token is survivable — it is picked up
+      // on the next profile update — whereas a long freeze is not.
+      // The iOS Simulator never receives an APNs token — Apple does not
+      // implement it there — so polling would burn two seconds on every
+      // sign-up during development waiting for something that cannot arrive.
+      final onSimulator =
+          Platform.environment.containsKey('SIMULATOR_DEVICE_NAME');
+
+      if (defaultTargetPlatform == TargetPlatform.iOS && !onSimulator) {
+        for (var attempt = 0; attempt < 5; attempt++) {
+          if (await messaging.getAPNSToken() != null) break;
+          await Future.delayed(const Duration(milliseconds: 400));
+        }
+      }
+
+      return await messaging.getToken();
+    } catch (e) {
+      // Expected on the Simulator and on a device whose provisioning profile
+      // does not yet grant aps-environment. Not a failure: the account is
+      // created without a push token and it is sent on the next update.
+      log('No push token available, continuing without one: $e');
       return null;
     }
   }
@@ -531,6 +657,14 @@ class OnboardingCubit extends Cubit<OnboardingState> {
   }
 
   void createProfile() async {
+    // Ignore repeat taps while the create call is already in flight.
+    //
+    // CustomButtonWidget looks like it guards this, but its check is
+    // `currentFunction is Future Function()` against a VoidCallback, which is
+    // never true — so every tap runs the callback. The guard has to live here,
+    // where the in-flight state actually is. The button deliberately keeps
+    // working and visible; only the duplicate request is dropped.
+    if (state.basicDetailApiStatus.isLoading) return;
     if (isValidBasicDetail) {
       emit(state.copyWith(basicDetailApiStatus: ApiStatus.loading));
       // Re-check availability right before create (covers a self-typed name
@@ -541,9 +675,7 @@ class OnboardingCubit extends Cubit<OnboardingState> {
         return;
       }
       try {
-        FirebaseMessaging messaging = FirebaseMessaging.instance;
-
-        String? token = await messaging.getToken();
+        final String? token = await _fcmTokenOrNull();
         await onboardingRepository.createUserProfile(
           name: state.nameController.value.text.trim(),
           userName: state.usernameController.value.text.trim(),
@@ -628,7 +760,16 @@ class OnboardingCubit extends Cubit<OnboardingState> {
       final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
 
       if (pickedFile != null) {
-        emit(state.copyWith(selectedProfilePicPath: pickedFile.path));
+        // Clear the previous verdict as the new image is staged, so the flag
+        // describes THIS picture and nothing else. Without it a rejected photo
+        // would keep the save button disabled even after the user chose a
+        // clean one, and the check below would be racing a stale `true`.
+        emit(
+          state.copyWith(
+            selectedProfilePicPath: pickedFile.path,
+            containAdultContent: false,
+          ),
+        );
         if (isUserPost ?? false) {
           createPost();
         }
@@ -1012,6 +1153,32 @@ class OnboardingCubit extends Cubit<OnboardingState> {
   }
 
   void createCompanyProfile() async {
+    // Ignore repeat taps while the create call is already in flight.
+    //
+    // CustomButtonWidget looks like it guards this, but its check is
+    // `currentFunction is Future Function()` against a VoidCallback, which is
+    // never true — so every tap runs the callback. The guard has to live here,
+    // where the in-flight state actually is. The button deliberately keeps
+    // working and visible; only the duplicate request is dropped.
+    if (state.companyProfileApiStatus.isLoading) return;
+    // Refuse outright, not just via the disabled button: the button is a UI
+    // affordance and this is a moderation control. The flag is re-set by the
+    // check that runs after every new upload, so choosing a clean photo
+    // clears it rather than locking the account out.
+    if (state.profilePhotoScanPending) {
+      // Still uploading or scanning. Saving now would attach the previous
+      // photo URL and skip the check entirely.
+      AppSnackBar.show(text: 'Please wait while your photo is checked.');
+      return;
+    }
+    if (state.containAdultContent) {
+      AdultContentPop.show(
+        context: navigatorKey.currentContext!,
+        isCaption: false,
+        isComment: false,
+      );
+      return;
+    }
     if (state.companyTypeIndex < 0) {
       AppSnackBar.show(text: 'Please select your organization type.');
       return;
@@ -1052,9 +1219,7 @@ class OnboardingCubit extends Cubit<OnboardingState> {
       return;
     }
     try {
-      FirebaseMessaging messaging = FirebaseMessaging.instance;
-
-      String? token = await messaging.getToken();
+      final String? token = await _fcmTokenOrNull();
       final double? latitude;
       final double? longitude;
       final String? placeName;
@@ -1113,6 +1278,32 @@ class OnboardingCubit extends Cubit<OnboardingState> {
   }
 
   void createBolgsProfile() async {
+    // Ignore repeat taps while the create call is already in flight.
+    //
+    // CustomButtonWidget looks like it guards this, but its check is
+    // `currentFunction is Future Function()` against a VoidCallback, which is
+    // never true — so every tap runs the callback. The guard has to live here,
+    // where the in-flight state actually is. The button deliberately keeps
+    // working and visible; only the duplicate request is dropped.
+    if (state.companyProfileApiStatus.isLoading) return;
+    // Refuse outright, not just via the disabled button: the button is a UI
+    // affordance and this is a moderation control. The flag is re-set by the
+    // check that runs after every new upload, so choosing a clean photo
+    // clears it rather than locking the account out.
+    if (state.profilePhotoScanPending) {
+      // Still uploading or scanning. Saving now would attach the previous
+      // photo URL and skip the check entirely.
+      AppSnackBar.show(text: 'Please wait while your photo is checked.');
+      return;
+    }
+    if (state.containAdultContent) {
+      AdultContentPop.show(
+        context: navigatorKey.currentContext!,
+        isCaption: false,
+        isComment: false,
+      );
+      return;
+    }
     emit(state.copyWith(companyProfileApiStatus: ApiStatus.loading));
     // Re-check handle availability right before create.
     final available = await checkBloggerHandleAvailability();
@@ -1121,9 +1312,7 @@ class OnboardingCubit extends Cubit<OnboardingState> {
       return;
     }
     try {
-      FirebaseMessaging messaging = FirebaseMessaging.instance;
-
-      String? token = await messaging.getToken();
+      final String? token = await _fcmTokenOrNull();
       await onboardingRepository.createBloggerProfile(
         bio: state.companyBio.value.text.trim(),
         name: state.companyName.value.text.trim(),

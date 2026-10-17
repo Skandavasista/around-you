@@ -26,6 +26,14 @@ abstract final class OrganizationVerificationDialogs {
         '• Business or trade license number\n'
         '• GST registration number\n'
         '• Shop establishment or other relevant registration details\n\n'
+        // Mirrors the section shown in the dialog, phrased in the sender's own
+        // voice so it reads as part of their request rather than as app copy
+        // pasted into an email they are about to send.
+        'Promoting an event or exhibition?\n'
+        'If this request is for an event or exhibition, I have selected Events '
+        'and Exhibitions as my organization type. Once verified, I understand '
+        'I will get a verified page for the event or exhibition, helping users '
+        'discover and trust it on Around You.\n\n'
         'Account details on file:\n'
         '- Organization name: ${orgName.isEmpty ? '(as entered on signup)' : orgName}\n'
         '- Organization handle: ${handle.isEmpty ? '(as entered on signup)' : handle}\n'
@@ -152,31 +160,56 @@ abstract final class OrganizationVerificationDialogs {
               color: isDark ? AppColors.neutral09 : AppColors.neutral01,
             ),
           ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'To receive a verified badge, please email us your business credentials for review.\n'
-                'You will typically need to share your trade or business license number,\n'
-                'GST registration number, and shop establishment (or equivalent) registration details.\n'
-                'Our team will verify your documents and follow up if anything else is required.\n'
-                'Get verified to increase your visibility and credibility. Verified businesses are prominently displayed and marked in AI results, making it easier for users to find and trust you.\n',
-                style: CustomTextStyle.body3R(
-                  color: isDark ? AppColors.neutral07 : AppColors.neutral04,
-                ),
-              ),
-              8.toVerticalSizedBox,
-              AppClickable(
-                onPressed: () => showListingPreviewDialog(context),
-                child: Text(
-                  'Preview how your listing appears in Around You AI when verified',
+          // Scrollable: the body was already long enough to overflow a short
+          // screen, and it grew again with the events section below.
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'To receive a verified badge, please email us your business credentials for review.\n'
+                  'You will typically need to share your trade or business license number,\n'
+                  'GST registration number, and shop establishment (or equivalent) registration details.\n'
+                  'Our team will verify your documents and follow up if anything else is required.\n'
+                  'Get verified to increase your visibility and credibility. Verified businesses are prominently displayed and marked in AI results, making it easier for users to find and trust you.\n',
                   style: CustomTextStyle.body3R(
-                    color: AppColors.primary01,
-                    textDecoration: TextDecoration.underline,
+                    color: isDark ? AppColors.neutral07 : AppColors.neutral04,
                   ),
                 ),
-              ),
-            ],
+                Text(
+                  'Want to promote an event or exhibition?',
+                  style: CustomTextStyle.body3SemiBold(
+                    color: isDark ? AppColors.neutral09 : AppColors.neutral01,
+                  ),
+                ),
+                4.toVerticalSizedBox,
+                Text(
+                  // "Events and Exhibitions" is spelled the way the
+                  // organization type dropdown spells it, so the reader can
+                  // match it by eye.
+                  'Simply select Events and Exhibitions as your organization '
+                  'type and submit your details for verification. Once '
+                  'verified, you will get a verified page for your event or '
+                  'exhibition, helping users discover and trust it on Around '
+                  'You.',
+                  style: CustomTextStyle.body3R(
+                    color: isDark ? AppColors.neutral07 : AppColors.neutral04,
+                  ),
+                ),
+                8.toVerticalSizedBox,
+                AppClickable(
+                  onPressed: () => showListingPreviewDialog(context),
+                  child: Text(
+                    'Preview how your listing appears in Around You AI when verified',
+                    style: CustomTextStyle.body3R(
+                      color: AppColors.primary01,
+                      textDecoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(

@@ -56,98 +56,104 @@ class _BloggerUserProfileProfileState extends State<BloggerUserProfileProfile> {
       appBar: AppBar(
         backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
       ),
-      body: BlocBuilder<ProfileCubit, ProfileState>(
-        builder: (context, state) {
-          if (state.apiStatus.isLoading) {
-            return Center(child: GradientCircularProgressIndicator());
-          }
-          return SingleChildScrollView(
-            controller: _scrollController,
-            child: Column(
-              children: [
-                BloggerUserProfileUpperCard(),
+      body: SafeArea(
+        // Bottom inset only: keeps anything pinned to the bottom - a Continue
+        // button, an input bar, a sign-in link - clear of the system navigation
+        // bar. top is false because the top inset is already handled.
+        top: false,
+        child: BlocBuilder<ProfileCubit, ProfileState>(
+          builder: (context, state) {
+            if (state.apiStatus.isLoading) {
+              return Center(child: GradientCircularProgressIndicator());
+            }
+            return SingleChildScrollView(
+              controller: _scrollController,
+              child: Column(
+                children: [
+                  BloggerUserProfileUpperCard(),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text("Activity", style: CustomTextStyle.body2B()),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text("Activity", style: CustomTextStyle.body2B()),
 
-                    ImageLoader.assetSvg(ImagePath.grid),
-                    4.toHorizontalSizedBox,
-                  ],
-                ),
-                12.toVerticalSizedBox,
-                Container(
-                  height: 98.heightMultiplier,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.black26 : AppColors.neutral09,
-                    border: Border(
-                      top: BorderSide(
-                        color:
-                            isDark
-                                ? AppColors.neutral02.withValues(alpha: 0.5)
-                                : AppColors.neutral07,
-                        width: 1.widthMultiplier,
+                      ImageLoader.assetSvg(ImagePath.grid),
+                      4.toHorizontalSizedBox,
+                    ],
+                  ),
+                  12.toVerticalSizedBox,
+                  Container(
+                    height: 98.heightMultiplier,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.black26 : AppColors.neutral09,
+                      border: Border(
+                        top: BorderSide(
+                          color:
+                              isDark
+                                  ? AppColors.neutral02.withValues(alpha: 0.5)
+                                  : AppColors.neutral07,
+                          width: 1.widthMultiplier,
+                        ),
+                        bottom: BorderSide(
+                          color:
+                              isDark
+                                  ? AppColors.neutral02.withValues(alpha: 0.5)
+                                  : AppColors.neutral07,
+                          width: 1.widthMultiplier,
+                        ),
                       ),
-                      bottom: BorderSide(
-                        color:
-                            isDark
-                                ? AppColors.neutral02.withValues(alpha: 0.5)
-                                : AppColors.neutral07,
-                        width: 1.widthMultiplier,
-                      ),
                     ),
-                  ),
-                  child: CategoryTagsRow(
-                    isTraveledMode: false,
-                    tags: CategoryTagsRow.userLabels,
-                    tagImageAssets: CategoryTagsRow.userCategoryImages,
-                    isDark: isDark,
-                    selectedIndex: state.selectedIndex,
-                    onPressed: (int index) {
-                      context.read<ProfileCubit>().onSelectedCategory(
-                        selectedIndex: index,
-                        userId: widget.id,
-                        isBloggerUser: true,
-                      );
-                    },
-                  ),
-                ),
-                if (state.categoryApiStatus.isLoading) ...[
-                  Center(child: GradientCircularProgressIndicator()),
-                ] else if (state.userPostModel.isEmpty) ...[
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: 120.heightMultiplier,
-                    ),
-                    child: const Center(
-                      child: EmptyDataWidget(title: "No Post Found!"),
-                    ),
-                  ),
-                ] else ...[
-                  ...List.generate((state.userPostModel.length ?? 0), (index) {
-                    final post = state.userPostModel[index];
-                    return CommonPostWidget(
-                      onBlock: () {
-                        context.read<ProfileCubit>().onBlockBloggerProfileUser(
-                          bloggerId: post.userId ?? '',
-                          index: index,
-                          popFromTheScreen: true,
+                    child: CategoryTagsRow(
+                      isTraveledMode: false,
+                      tags: CategoryTagsRow.userLabels,
+                      tagImageAssets: CategoryTagsRow.userCategoryImages,
+                      isDark: isDark,
+                      selectedIndex: state.selectedIndex,
+                      onPressed: (int index) {
+                        context.read<ProfileCubit>().onSelectedCategory(
+                          selectedIndex: index,
+                          userId: widget.id,
+                          isBloggerUser: true,
                         );
-                        setState(() {});
                       },
-                      hideOptionBlogger: false,
-                      commonPostWidgetDetails: post,
-                    );
-                  }),
+                    ),
+                  ),
+                  if (state.categoryApiStatus.isLoading) ...[
+                    Center(child: GradientCircularProgressIndicator()),
+                  ] else if (state.userPostModel.isEmpty) ...[
+                    Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: 120.heightMultiplier,
+                      ),
+                      child: const Center(
+                        child: EmptyDataWidget(title: "No Post Found!"),
+                      ),
+                    ),
+                  ] else ...[
+                    ...List.generate((state.userPostModel.length ?? 0), (index) {
+                      final post = state.userPostModel[index];
+                      return CommonPostWidget(
+                        onBlock: () {
+                          context.read<ProfileCubit>().onBlockBloggerProfileUser(
+                            bloggerId: post.userId ?? '',
+                            index: index,
+                            popFromTheScreen: true,
+                          );
+                          setState(() {});
+                        },
+                        hideOptionBlogger: false,
+                        commonPostWidgetDetails: post,
+                      );
+                    }),
+                  ],
+                  if (state.isLoadingMore)
+                    const Center(child: GradientCircularProgressIndicator()),
+                  // CommonPostWidget(),
                 ],
-                if (state.isLoadingMore)
-                  const Center(child: GradientCircularProgressIndicator()),
-                // CommonPostWidget(),
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
