@@ -1129,6 +1129,10 @@ class ProfileCubit extends Cubit<ProfileState> {
   void onDobTapped() async {
     final dob = await showDatePicker(
       context: navigatorKey.currentState!.context,
+      // Calendar only: this drops the pencil/keyboard toggle that switched the
+      // dialog to free text entry. Typed dates bypassed the firstDate/lastDate
+      // range the calendar enforces, so the age limit below could be sidestepped.
+      initialEntryMode: DatePickerEntryMode.calendarOnly,
       firstDate: DateTime(1940),
       lastDate: DateTime(
         DateTime.now().year - 18,

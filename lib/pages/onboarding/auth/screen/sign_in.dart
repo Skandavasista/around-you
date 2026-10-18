@@ -55,7 +55,7 @@ class _SignInWithPhoneState extends State<SignInWithPhone> {
     return Scaffold(
       backgroundColor: isDark ? AppColors.neutral10 : AppColors.neutral09,
       body: SafeArea(
-        // Bottom inset only: keeps the "Dont have an account? Create One"
+        // Bottom inset only: keeps the "Don’t have an account? Create One"
         // link at the end of the column clear of the Android system
         // navigation bar. top is false because the top inset is handled.
         top: false,
@@ -185,7 +185,11 @@ class _SignInWithPhoneState extends State<SignInWithPhone> {
               // tapping "Login with Apple" started a Google sign-in. It is now
               // wired to Apple, shows its own loading state, and is hidden on
               // Android where Apple sign-in is neither required nor native.
-              if (Platform.isIOS)
+              if (Platform.isIOS) ...[
+                // Gap between the Google and Apple buttons. It lives inside the
+                // Platform.isIOS guard so Android, where the Apple button is
+                // not built, does not get a dangling space after Google.
+                16.toVerticalSizedBox,
                 BlocBuilder<OnboardingCubit, OnboardingState>(
                   builder: (context, state) {
                     return CustomButtonWidget(
@@ -224,6 +228,7 @@ class _SignInWithPhoneState extends State<SignInWithPhone> {
                     );
                   },
                 ),
+              ],
               // 32.toVerticalSizedBox,
               // Text(
               //   LocaleKeys.or_sign_up_using.tr(),
@@ -260,7 +265,7 @@ class _SignInWithPhoneState extends State<SignInWithPhone> {
                 },
                 child: RichText(
                   text: TextSpan(
-                    text: "Dont have an account? ",
+                    text: "Don’t have an account? ",
                     style: CustomTextStyle.body4M(color: AppColors.neutral04),
                     children: [
                       TextSpan(

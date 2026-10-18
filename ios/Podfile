@@ -30,6 +30,18 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks!
 
+  # Pinned above what google_maps_flutter_ios would otherwise resolve.
+  #
+  # Its podspec allows GoogleMaps '>= 8.4', '< 11.0', and CocoaPods was
+  # resolving the floor - 8.4.0, from early 2024 - which renders a blank map on
+  # iOS 26. 9.4.0 is the newest release this deployment target can take.
+  #
+  # Google-Maps-iOS-Utils is pinned exactly, not with ~>, on purpose: 6.1.3
+  # requires iOS 16 (it pairs with GoogleMaps 10.x), so '~> 6.1.0' would drag
+  # the minimum OS up and drop iOS 15 devices. 6.1.0 is the 9.x counterpart.
+  pod 'GoogleMaps', '~> 9.4'
+  pod 'Google-Maps-iOS-Utils', '6.1.0'
+
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   target 'RunnerTests' do
     inherit! :search_paths

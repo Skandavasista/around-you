@@ -19,8 +19,13 @@ import UIKit
     // Android needs no equivalent call: the key is declared as a
     // com.google.android.geo.API_KEY meta-data entry in AndroidManifest.xml
     // and the SDK reads it from there, which is why maps work on Android and
-    // not here. This is the same key that manifest already uses.
-    GMSServices.provideAPIKey("AIzaSyCuc3c4PSFUiqyGT7e7SHvNtY6HgGoZYPk")
+    // not here.
+    //
+    // This is a dedicated iOS key, restricted to bundle com.arounds.you and
+    // to Maps SDK for iOS. It is deliberately NOT the key in .env - that one
+    // is used by GoogleMapsPlaces for web-service calls made from Dart, which
+    // carry no iOS app identity and would be rejected by an iOS restriction.
+    GMSServices.provideAPIKey("AIzaSyBJK92rcyWeVg1Gk64goCFL2EkoZRabJpY")
     GeneratedPluginRegistrant.register(with: self)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
