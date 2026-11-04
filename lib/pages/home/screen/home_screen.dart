@@ -16,6 +16,7 @@ import 'package:around_you/shared/appbar/custom_app_bar.dart';
 import 'package:around_you/shared/extensions/common_extentions.dart';
 import 'package:around_you/shared/widgets/blogger/blogger_verification_dialogs.dart';
 import 'package:around_you/shared/widgets/category_tags_row.dart';
+import 'package:around_you/shared/widgets/home_category_selector.dart';
 import 'package:around_you/shared/widgets/common_post_widget.dart';
 import 'package:around_you/shared/widgets/dropdown/app_dropdown.dart';
 import 'package:around_you/shared/widgets/empty_data_widget.dart';
@@ -588,7 +589,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 if (state.userType !=
                                     UserType.organization) ...[
                                   Container(
-                                    height: 98.heightMultiplier,
+                                    height: 112.heightMultiplier,
                                     decoration: BoxDecoration(
                                       color:
                                           state.isTraveledMode
@@ -615,7 +616,7 @@ class _HomeScreenState extends State<HomeScreen>
                                         ),
                                       ),
                                     ),
-                                    child: tags(
+                                    child: HomeCategorySelector(
                                       isTraveledMode: state.isTraveledMode,
                                       tags: [
                                         if (state.secondaryUserType ==

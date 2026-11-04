@@ -1200,19 +1200,41 @@ class OnboardingCubit extends Cubit<OnboardingState> {
     }
     // The field caps typing at 10 digits, but nothing stopped an empty
     // or part-typed number being submitted.
-    final phoneError = Validators.phoneNumber(
-      state.companyPhoneNumber.value.text,
-    );
-    if (phoneError != null) {
-      emit(
-        state.copyWith(
-          companyPhoneNumber: state.companyPhoneNumber.copyWith(
-            error: phoneError,
+    // final phoneError = Validators.phoneNumber(
+    //   state.companyPhoneNumber.value.text,
+    // );
+    // if (phoneError != null) {
+    //   emit(
+    //     state.copyWith(
+    //       companyPhoneNumber: state.companyPhoneNumber.copyWith(
+    //         error: phoneError,
+    //       ),
+    //     ),
+    //   );
+    //   AppSnackBar.show(text: phoneError);
+    //   return;
+    // }
+
+    // NEW VALIDATION - PHONE NUMBER OPTIONAL FOR ORGANIZATION
+    // Empty number is allowed.
+    // If a number is entered, it must be valid.
+
+    final companyPhone = state.companyPhoneNumber.value.text.trim();
+
+    if (companyPhone.isNotEmpty) {
+      final phoneError = Validators.phoneNumber(companyPhone);
+
+      if (phoneError != null) {
+        emit(
+          state.copyWith(
+            companyPhoneNumber: state.companyPhoneNumber.copyWith(
+              error: phoneError,
+            ),
           ),
-        ),
-      );
-      AppSnackBar.show(text: phoneError);
-      return;
+        );
+        AppSnackBar.show(text: phoneError);
+        return;
+      }
     }
 
     emit(state.copyWith(companyProfileApiStatus: ApiStatus.loading));

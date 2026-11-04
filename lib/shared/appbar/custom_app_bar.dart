@@ -75,13 +75,13 @@ class _CustomAppBarState extends State<CustomAppBar> {
 
               backgroundColor:
                   widget.backgroundColor ??
-                  (isDark ? Colors.black12 : AppColors.neutral09),
-              toolbarHeight: widget.height,
+                  (isDark ? const Color(0xFF080808) : AppColors.neutral09),
+              toolbarHeight: widget.height ?? 56,
 
               // Home: left-align + / bulb so they sit near the drawer; logo stays
               // visually centered via Expanded. Other screens keep a centered title.
               centerTitle: widget.fromHome != true,
-              titleSpacing: widget.fromHome == true ? 4 : 0,
+              titleSpacing: widget.fromHome == true ? 0 : 0,
               leading:
                   widget.showBackButton == true && context.canPop()
                       ? AppClickable(
@@ -96,21 +96,26 @@ class _CustomAppBarState extends State<CustomAppBar> {
                         ? Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            AppClickable(
-                              onPressed: () {
-                                AppRoutes.appRouter.push(Routes.createPost);
-                              },
-                              child: Icon(
-                                Icons.add,
-                                size: 24,
-                                color:
-                                    widget.isTraveledMode == true
+                            SizedBox(
+                              width: 32,
+                              height: 40,
+                              child: AppClickable(
+                                onPressed: () {
+                                  AppRoutes.appRouter.push(Routes.createPost);
+                                },
+                                child: Center(
+                                  child: Icon(
+                                    Icons.add,
+                                    size: 24,
+                                    color: widget.isTraveledMode == true
                                         ? AppColors.neutral09
-                                        : Color(0XFF32b526),
+                                        : const Color(0xFF32B526),
+                                  ),
+                                ),
                               ),
                             ),
                             if (widget.showToolTip ?? false) ...[
-                              4.toHorizontalSizedBox,
+                              const SizedBox(width: 2),
                               Tooltip(
                                 showDuration: Duration(seconds: 3),
                                 padding: EdgeInsets.symmetric(
@@ -120,19 +125,24 @@ class _CustomAppBarState extends State<CustomAppBar> {
                                 triggerMode: TooltipTriggerMode.tap,
                                 message:
                                     "Coming soon: Smart Suggestions around you!",
-                                child: ImageLoader.asset(
-                                  widget.isTraveledMode == true
-                                      ? ImagePath.idea2
-                                      : ImagePath.idea,
-                                  color:
+                                child: SizedBox(
+                                  width: 30,
+                                  height: 40,
+                                  child: Center(
+                                    child: ImageLoader.asset(
                                       widget.isTraveledMode == true
+                                          ? ImagePath.idea2
+                                          : ImagePath.idea,
+                                      color: widget.isTraveledMode == true
                                           ? AppColors.neutral09
-                                          : Color(0XFF32b526),
-                                  height: 24.heightMultiplier,
-                                  width: 24.widthMultiplier,
+                                          : const Color(0xFF32B526),
+                                      height: 21,
+                                      width: 21,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              8.toHorizontalSizedBox,
+                              const SizedBox(width: 2),
                             ],
                             Expanded(
                               child: Center(
@@ -251,15 +261,15 @@ class _CustomAppBarState extends State<CustomAppBar> {
                             // even. It also gives search a proper tap target
                             // instead of a bare 16px glyph.
                             child: Padding(
-                              padding: const EdgeInsets.all(8.0),
+                              padding: const EdgeInsets.all(6.0),
                               child: ImageLoader.assetSvg(
                                 ImagePath.search,
                                 color:
                                     isDark
                                         ? AppColors.neutral09
                                         : AppColors.neutral01,
-                                width: 16.widthMultiplier,
-                                height: 16.heightMultiplier,
+                                width: 18.widthMultiplier,
+                                height: 18.heightMultiplier,
                               ),
                             ),
                           ),
@@ -271,15 +281,15 @@ class _CustomAppBarState extends State<CustomAppBar> {
                             child: Stack(
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.all(8.0),
+                                  padding: const EdgeInsets.all(6.0),
                                   child: ImageLoader.assetSvg(
                                     ImagePath.notification,
                                     color:
                                         isDark
                                             ? AppColors.neutral09
                                             : AppColors.neutral01,
-                                    width: 16.widthMultiplier,
-                                    height: 16.heightMultiplier,
+                                    width: 18.widthMultiplier,
+                                    height: 18.heightMultiplier,
                                   ),
                                 ),
                                 if ((widget.unreadNotificationCount ?? 0) > 0)

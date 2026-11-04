@@ -274,7 +274,9 @@ class _OrganizationBasicDetailScreen1State
                             ),
                             child: CustomTextFieldWithLabel(
                               controller: state.companyPhoneNumber.value,
-                              errorText: state.companyPhoneNumber.error,
+                              errorText: state.companyPhoneNumber.value.text.trim().isEmpty
+                               ? null
+                              : state.companyPhoneNumber.error,
                               contentPadding: EdgeInsets.all(16.heightMultiplier),
                               controllerTextStyle: CustomTextStyle.body2B(
                                 color:
@@ -283,7 +285,7 @@ class _OrganizationBasicDetailScreen1State
                                         : AppColors.neutral05,
                               ),
                               disableBorder: true,
-                              hint: 'Phone Number',
+                              hint: 'Phone Number (Optional)',
                               inputType: TextInputType.phone,
 
                               inputFormatters: [

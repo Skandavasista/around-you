@@ -82,19 +82,48 @@ class _WhatBringAroundYouState extends State<WhatBringAroundYou> {
                 index: 0,
                 context: context,
               ),
-              Padding(
-                padding: EdgeInsets.symmetric(vertical: 38.heightMultiplier),
-                child: userChoose(
-                  title: LocaleKeys.blogger.tr(),
-                  index: 1,
-                  context: context,
-                ),
-              ),
-              userChoose(
-                title: LocaleKeys.organization.tr(),
-                index: 2,
-                context: context,
-              ),
+              // Padding(
+              //   padding: EdgeInsets.symmetric(vertical: 38.heightMultiplier),
+              //   child: userChoose(
+              //     title: LocaleKeys.blogger.tr(),
+              //     index: 1,
+              //     context: context,
+              //   ),
+              // ),
+
+// BLOGGER OPTION TEMPORARILY HIDDEN
+// Uncomment this block to enable Blogger in the future.
+
+/*
+Padding(
+  padding: EdgeInsets.symmetric(vertical: 38.heightMultiplier),
+  child: userChoose(
+    title: LocaleKeys.blogger.tr(),
+    index: 1,
+    context: context,
+  ),
+),
+*/
+              
+              // userChoose(
+              //   title: LocaleKeys.organization.tr(),
+              //   index: 2,
+              //   context: context,
+              // ),
+
+              // Added top spacing because Blogger is hidden.
+// Original Organization index (2) is preserved.
+
+
+// new added
+Padding(
+  padding: EdgeInsets.only(top: 38.heightMultiplier),
+  child: userChoose(
+    title: LocaleKeys.organization.tr(),
+    index: 2,
+    context: context,
+  ),
+),
               Spacer(),
               BlocBuilder<OnboardingCubit, OnboardingState>(
                 builder: (context, state) {
@@ -111,9 +140,9 @@ class _WhatBringAroundYouState extends State<WhatBringAroundYou> {
                               .read<OnboardingCubit>()
                               .assignOrganizationRole();
                         }
-                        if (state.whatBringIndex == 1) {
-                          context.read<OnboardingCubit>().assignBloggerRole();
-                        }
+                        // if (state.whatBringIndex == 1) {
+                        //   context.read<OnboardingCubit>().assignBloggerRole();
+                        // }
                       },
                       buttonType: ButtonType.primary,
                       buttonSize: ButtonSize.large,
