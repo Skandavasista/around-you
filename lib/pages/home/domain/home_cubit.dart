@@ -1,6 +1,9 @@
+import 'dart:async';
+import 'dart:math' show Random;
 import 'dart:developer';
 import 'package:around_you/constants/constants.dart';
 import 'package:around_you/core/api_client/api_client.dart';
+import 'package:around_you/core/api_client/api_exception.dart';
 import 'package:around_you/pages/home/domain/home_state.dart';
 import 'package:around_you/pages/home/model/blogger_profile.dart';
 import 'package:around_you/pages/home/model/comment_model.dart';
@@ -15,7 +18,7 @@ import 'package:around_you/pages/home/model/travel_organization_model.dart';
 import 'package:around_you/pages/home/model/user_blogger_model.dart';
 import 'package:around_you/pages/home/model/user_organization_post_model.dart';
 import 'package:around_you/pages/home/model/user_post_model.dart';
-import 'package:around_you/pages/home/model/user_profile_model.dart';
+import 'package:around_you/pages/home/model/user_profile_model.dart' hide Post;
 import 'package:around_you/pages/home/repository/home_respository.dart';
 import 'package:around_you/pages/home/screen/explore.dart';
 import 'package:around_you/pages/home/screen/widget/blogger_pops.dart';
@@ -58,6 +61,128 @@ class HomeCubit extends Cubit<HomeState> {
     appDeBouncer = AppDeBouncer(delay: const Duration(milliseconds: 800));
   }
 
+  // The post sheet is opened above a route-local ProfileCubit. Capture that
+  // instance rather than looking it up on the root navigator after a request.
+  ProfileCubit? commentProfileCubit;
+
+  void _syncConfirmedCommentCount(String postId, int delta, ProfileCubit? profile) {
+    if (isClosed || postId.isEmpty || delta == 0) return;
+    CommonPostWidgetDetails update(CommonPostWidgetDetails post) {
+      if (post.postId != postId) return post;
+      final next = (post.commentCount ?? 0) + delta;
+      return post.copyWith(commentCount: next < 0 ? 0 : next);
+    }
+    for (final cached in _feedCache.values) {
+      for (var i = 0; i < cached.length; i++) {
+        cached[i] = update(cached[i]);
+      }
+    }
+    final detail = state.postById;
+    emit(state.copyWith(
+      userPostModel: state.userPostModel?.map(update).toList(),
+      postById: detail == null ? null : update(detail),
+    ));
+    if (profile != null && !profile.isClosed) {
+      profile.updateCommentCount(postId, delta: delta);
+    }
+    debugPrint('[POST_COMMENT_COUNT] confirmed delta=$delta profile=${profile != null && !profile.isClosed}');
+  }
+
+  String? _engagementActor;
+  String? _engagementSession;
+  final _engagementSeen = <String>{};
+  final _engagementQueue = <Map<String, dynamic>>[];
+  Timer? _engagementTimer;
+  bool _engagementSending = false;
+  int _engagementGeneration = 0;
+
+  // Authors are eligible for the same engagement events as other viewers.
+  void recordEngagement(CommonPostWidgetDetails post, {bool maps = false, bool isAll = false}) {
+    final actor = FirebaseAuth.instance.currentUser?.uid;
+    final id = post.postId;
+    if (isClosed || actor == null || state.userType != UserType.user ||
+        id == null ||
+        !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(id) ||
+        !['user', 'organization'].contains(post.userType)) return;
+    if (_engagementActor != actor) {
+      _resetEngagement();
+      _engagementActor = actor;
+      _engagementSession = _newFeedSession();
+    }
+    final source = post.userType == 'user' ? 'users' : 'organization';
+    final kind = maps ? 'maps_open' : 'view';
+    if (_engagementQueue.length >= 200 || !_engagementSeen.add('$kind:$source:$id')) return;
+    _engagementQueue.add({'client_event_id': _newFeedSession(),
+      'post_source': source, 'post_id': id, 'event_type': kind,
+      if (!maps) 'is_all': isAll,
+      'qualified_at': DateTime.now().toUtc().toIso8601String()});
+    final ownPost = post.isEdit == true || post.userId == actor;
+    debugPrint('[ENGAGEMENT] queued $kind source=$source post_id=$id own_post=$ownPost'
+        '${maps ? "" : " is_all=$isAll"}');
+    _scheduleEngagement();
+  }
+
+  void _scheduleEngagement([int seconds = 3]) {
+    if (isClosed || _engagementQueue.isEmpty || _engagementTimer?.isActive == true) return;
+    _engagementTimer = Timer(Duration(seconds: seconds), _flushEngagement);
+  }
+
+  Future<void> _flushEngagement() async {
+    if (isClosed || _engagementSending || _engagementQueue.isEmpty) return;
+    if (FirebaseAuth.instance.currentUser?.uid != _engagementActor) {
+      _resetEngagement(); return;
+    }
+    final generation = _engagementGeneration;
+    final kind = _engagementQueue.first['event_type'];
+    final batch = _engagementQueue.where((e) => e['event_type'] == kind).take(20).toList();
+    _engagementSending = true;
+    var delay = 3;
+    try {
+      await homeRespository.sendEngagement(sessionId: _engagementSession!,
+        maps: kind == 'maps_open', events: batch).timeout(const Duration(seconds: 20));
+      if (generation == _engagementGeneration) {
+        _engagementQueue.removeWhere(batch.contains);
+      }
+    } catch (_) {
+      delay = 30;
+      debugPrint('[ENGAGEMENT] send failed; retry pending');
+    } finally {
+      _engagementSending = false;
+      _scheduleEngagement(delay);
+    }
+  }
+
+  void _resetEngagement() {
+    ++_engagementGeneration;
+    _engagementTimer?.cancel();
+    _engagementQueue.clear();
+    _engagementSeen.clear();
+    _engagementActor = null;
+    _engagementSession = null;
+  }
+
+  @override
+  Future<void> close() {
+    _resetEngagement();
+    cancelExploreSearch();
+    return super.close();
+  }
+
+  int _feedRequestGeneration = 0;
+  // In-memory, account/category/filter/destination scoped fallback only.
+  final _feedCache = <String, List<CommonPostWidgetDetails>>{};
+  String _feedCacheKey(int? type, bool within, int? distance, String? time, String? property, int foodPlaceTypeIndex) {
+    final pin = state.isTraveledMode ? state.travelModeLatLong : null;
+    return [FirebaseAuth.instance.currentUser?.uid, state.isTraveledMode,
+      pin?.latitude, pin?.longitude, type, within, distance, time, property, foodPlaceTypeIndex].join('|');
+  }
+  void _rememberFeed(String key, List<CommonPostWidgetDetails> posts) {
+    _feedCache.remove(key);
+    if (posts.isNotEmpty) _feedCache[key] = List.of(posts);
+    if (_feedCache.length > 12) _feedCache.remove(_feedCache.keys.first);
+  }
+  static const _feedTimeout = Duration(seconds: 90);
+  bool _paginationDispatchPending = false;
   late AppDeBouncer appDeBouncer;
   final HomeRespository homeRespository = HomeRespository();
 
@@ -95,8 +220,371 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void getUserPost({bool loadMore = false}) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+  bool _v2RangeApplied = false;
+  bool _v2Within10km = false;
+  bool get _normalV2Feed => state.userType == UserType.user && !state.isTraveledMode;
+
+  int? _v2Category() {
+    if (state.categoryIndex == 0) return null;
+    if (state.secondaryUserType == UserType.user) {
+      return const {1: 1, 2: 2, 3: 3, 5: 4}[state.categoryIndex];
+    }
+    return const {1: 5, 2: 6, 3: 7, 4: 8, 5: 9, 6: 10,
+      7: 11, 8: 12, 9: 13, 10: 14, 11: 15, 12: 16, 13: 17,
+      14: 18, 15: 19, 16: 20}[state.categoryIndex];
+  }
+
+  // The filter UI selects a calendar day, not a time of day.
+  String? _offerDateTime(String date) {
+    final parsed = DateTime.tryParse(date);
+    if (parsed == null) return null;
+    final day = parsed.toIso8601String().substring(0, 10);
+    return '${day}T00:00:00+05:30';
+  }
+
+  void setV2NearbyFilter(bool enabled) {
+    _v2Within10km = enabled;
+    if (_normalV2Feed) getUserPost();
+    else if (state.userType == UserType.user && state.isTraveledMode && state.secondaryUserType == UserType.user) getTravelModeUserPost();
+  }
+
+  String? _stage1Session;
+  bool _stage1Done = false;
+  int _stage2Seen = 0;
+
+  String _newFeedSession() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  int? _readFeedCount(Object? value) {
+    if (value is int) return value >= 0 ? value : null;
+    if (value is String) {
+      final count = int.tryParse(value);
+      return count != null && count >= 0 ? count : null;
+    }
+    return null;
+  }
+
+  CommonPostWidgetDetails _stage1Card(Map<String, dynamic> row) {
+    final source = row['source'];
+    if (source != 'users' && source != 'organization') {
+      throw const FormatException('Unknown feed source');
+    }
+    final org = source == 'organization';
+    final item = Post.fromJson(row);
+    if (item.postId == null || item.postId!.isEmpty) {
+      throw const FormatException('Missing post ID');
+    }
+    return CommonPostWidgetDetails(
+      fullName: org ? item.organizationName : item.fullName,
+      userName: org ? item.organizationHandle : item.username,
+      userId: org ? item.organizationId : item.userId,
+      userType: org ? 'organization' : 'user',
+      isUserPost: true,
+      isOrganizationPost: org,
+      postId: item.postId,
+      caption: item.caption,
+      dateTimeAgo: item.datetime?.timeAgo() ?? '',
+      lat: item.latitude, long: item.longitude,
+      profile: item.profilePic, midea: item.mediaFiles,
+      isUserUpVoted: item.isUserVoted,
+      upVoteCount: item.totalUpvotes,
+      views: _readFeedCount(row['views']),
+      mapCounts: _readFeedCount(row['map_counts']),
+      isUserSaved: item.userSavedPost,
+      isFollowed: item.userIsFollow,
+      isEdit: item.isEditable,
+      postType: item.postType,
+      isEmotionalTag: !org && item.postType == 4,
+      emotionalTag: item.emotionalTag?.toString(),
+      emergencyType: item.emergencyType?.abs(),
+      status: item.status,
+      placeName: item.placeName?.toString().extractPlace(),
+      commentCount: item.totalComments,
+      propertyStatus: item.propertyStatus,
+      orgIsVerified: item.orgIsVerified,
+      offerFromTime: DateTime.tryParse(row['from_time']?.toString() ?? ''),
+      offerToTime: DateTime.tryParse(row['to_time']?.toString() ?? ''),
+      isV2Feed: true,
+    );
+  }
+
+  Future<void> _getHomeStage1({required bool loadMore, bool preserveCurrent = false}) async {
+    if (loadMore && (!state.hasMore || state.isLoadingMore ||
+        state.getPostApiStatus == ApiStatus.loading)) return;
+    final generation = ++_feedRequestGeneration;
+    if (!loadMore || _stage1Session == null) {
+      _stage1Session = _newFeedSession();
+      _stage1Done = false;
+      _stage2Seen = 0;
+    }
+    final session = _stage1Session!;
+    final type = _v2Category();
+    final within = type != null && type <= 4 && _v2Within10km;
+    final distance = type != null && type >= 5 && _v2RangeApplied
+        ? state.distanceRange.clamp(1, 20).toInt() : null;
+    final filtered = type != null && (within || distance != null);
+    debugPrint("[FEED] start generation=$generation type=$type filtered=$filtered loadMore=$loadMore");
+    final date = state.selectedDateRange ?? '';
+    final time = distance != null && type != 10 && date.isNotEmpty
+        ? _offerDateTime(date) : null;
+    final property = type == 10 && distance != null && getPropertyStatus().isNotEmpty
+        ? getPropertyStatus() : null;
+    final foodPlace = type == 6 && distance != null ? state.foodPlaceTypeIndex : 0;
+    final cacheKey = _feedCacheKey(type, within, distance, time, property, foodPlace);
+    final cached = List<CommonPostWidgetDetails>.of(preserveCurrent
+        ? (state.userPostModel ?? _feedCache[cacheKey] ?? [])
+        : (_feedCache[cacheKey] ?? []));
+    if (preserveCurrent && cached.isNotEmpty) _rememberFeed(cacheKey, cached);
+    var stage1Done = _stage1Done;
+    var seen = _stage2Seen;
+    var next = loadMore ? state.nextCursor : '';
+    emit(state.copyWith(
+      getPostApiStatus: loadMore ? state.getPostApiStatus : ApiStatus.loading,
+      isLoadingMore: loadMore,
+      userPostModel: loadMore ? state.userPostModel : _applyConfirmedFollows(cached),
+      suggestionPostsModel: [],
+    ));
+    try {
+      final posts = <CommonPostWidgetDetails>[
+        if (loadMore) ...state.userPostModel ?? [],
+      ];
+      final ids = posts.map((p) => '${p.userType}:${p.postId}').toSet();
+      int append(List rows) {
+        final before = posts.length;
+        for (final row in rows) {
+          final card = _stage1Card(Map<String, dynamic>.from(row as Map));
+          if (ids.add('${card.userType}:${card.postId}')) posts.add(card);
+        }
+        return posts.length - before;
+      }
+      var more = true;
+      if (!stage1Done) {
+        try {
+          final response = await homeRespository.getHomeStage1(
+            sessionId: session, cursor: next, postType: type,
+            within10km: within, distanceKm: distance, userTime: time, propertyStatus: property,
+            foodPlaceTypeIndex: foodPlace,
+          ).timeout(_feedTimeout);
+          if (isClosed || generation != _feedRequestGeneration) {
+            debugPrint("[FEED] discarded stale Stage 1 generation=$generation current=$_feedRequestGeneration");
+            return;
+          }
+          final cursor = response['next_cursor']?.toString() ?? '';
+          more = response['has_more'] == true;
+          if (more && (cursor.isEmpty || cursor == next)) {
+            throw const FormatException('Stage 1 cursor did not advance');
+          }
+          next = cursor;
+          append(response['posts'] as List);
+          stage1Done = !more;
+          if (posts.isNotEmpty) {
+            _rememberFeed(cacheKey, posts);
+            emit(state.copyWith(userPostModel: _applyConfirmedFollows(posts),
+              getPostApiStatus: ApiStatus.success, suggestionPostsModel: [],
+              isLoadingMore: true, hasMore: more,
+              nextCursor: next));
+          }
+        } on TimeoutException {
+          rethrow;
+        }
+      }
+      debugPrint("[FEED] stage1Done=$stage1Done filtered=$filtered type=$type");
+      if (stage1Done && !filtered) {
+        try {
+          final response = await homeRespository.getHomeStage2(
+            sessionId: session, seen: seen, postType: type,
+          ).timeout(_feedTimeout);
+          if (isClosed || generation != _feedRequestGeneration) return;
+          final rows = response['posts'] as List;
+          final nextSeen = response['seen'] as int;
+          final added = append(rows);
+          // The server can cycle through its completed catalog. Stop when
+          // a page adds no unique cards rather than repeating indefinitely.
+          more = nextSeen > seen && added > 0;
+          seen = nextSeen;
+          next = '';
+          debugPrint('[FEED] stage2 added=$added seen=$seen has_more=$more');
+        } catch (e) {
+          if (isClosed || generation != _feedRequestGeneration) return;
+          // Keep successfully loaded cards, and show an explicit retry state.
+          debugPrint('[FEED] Stage 2 failed; keeping loaded posts: ${e.runtimeType}');
+          rethrow;
+        }
+      }
+      if (posts.isEmpty && more) throw const FormatException('Feed pagination incomplete');
+      _rememberFeed(cacheKey, posts);
+      _stage1Done = stage1Done;
+      _stage2Seen = seen;
+      emit(state.copyWith(
+        userPostModel: _applyConfirmedFollows(posts),
+        getPostApiStatus: ApiStatus.success,
+        suggestionPostsModel: [],
+        nextCursor: next, hasMore: more, isLoadingMore: false,
+      ));
+    } catch (e) {
+      debugPrint("[FEED] _getHomeStage1 failed: ${e.runtimeType}${e is FormatException ? ": ${e.message}" : ""}");
+      if (isClosed || generation != _feedRequestGeneration) return;
+      log('Stage 1 feed: $e');
+      final fallback = _feedCache[cacheKey] ?? cached;
+      emit(state.copyWith(userPostModel: _applyConfirmedFollows(List.of(fallback)),
+        suggestionPostsModel: [], getPostApiStatus: ApiStatus.failed,
+        hasMore: false, isLoadingMore: false));
+    }
+  }
+
+  String? _travelSession;
+  bool _travelStage1Done = false;
+  int _travelSeen = 0;
+
+  Future<void> _getTravelV2({required bool loadMore, bool preserveCurrent = false}) async {
+    if (loadMore && (!state.hasMore || state.isLoadingMore ||
+        state.getPostApiStatus == ApiStatus.loading)) return;
+    final generation = ++_feedRequestGeneration;
+    if (!loadMore || _travelSession == null) {
+      _travelSession = _newFeedSession();
+      _travelStage1Done = false;
+      _travelSeen = 0;
+    }
+    final session = _travelSession!;
+    final type = _v2Category();
+    final within = type != null && type <= 4 && _v2Within10km;
+    final distance = type != null && type >= 5 && _v2RangeApplied
+        ? state.distanceRange.clamp(1, 20).toInt() : null;
+    final filtered = type != null && (within || distance != null);
+    debugPrint("[TRAVEL] start generation=$generation type=$type filtered=$filtered loadMore=$loadMore");
+    final date = state.selectedDateRange ?? '';
+    final time = distance != null && type != 10 && date.isNotEmpty
+        ? _offerDateTime(date) : null;
+    final property = type == 10 && distance != null && getPropertyStatus().isNotEmpty
+        ? getPropertyStatus() : null;
+    final foodPlace = type == 6 && distance != null ? state.foodPlaceTypeIndex : 0;
+    final cacheKey = _feedCacheKey(type, within, distance, time, property, foodPlace);
+    final cached = List<CommonPostWidgetDetails>.of(preserveCurrent
+        ? (state.userPostModel ?? _feedCache[cacheKey] ?? [])
+        : (_feedCache[cacheKey] ?? []));
+    if (preserveCurrent && cached.isNotEmpty) _rememberFeed(cacheKey, cached);
+    var stage1Done = _travelStage1Done;
+    var seen = _travelSeen;
+    var next = loadMore ? state.nextCursor : '';
+    emit(state.copyWith(
+      getPostApiStatus: loadMore ? state.getPostApiStatus : ApiStatus.loading,
+      isLoadingMore: loadMore,
+      userPostModel: loadMore ? state.userPostModel : _applyConfirmedFollows(cached),
+      suggestionPostsModel: [],
+    ));
+    try {
+      final pin = state.travelModeLatLong;
+      if (!_validTravelPin(pin)) {
+        throw const FormatException('Travel location unavailable');
+      }
+      final confirmedPin = pin!;
+      final latitude = confirmedPin.latitude;
+      final longitude = confirmedPin.longitude;
+      if (isClosed || generation != _feedRequestGeneration || !state.isTraveledMode) return;
+      final posts = <CommonPostWidgetDetails>[
+        if (loadMore) ...state.userPostModel ?? [],
+      ];
+      final ids = posts.map((p) => '${p.userType}:${p.postId}').toSet();
+      int append(List rows) {
+        final before = posts.length;
+        for (final row in rows) {
+          final card = _stage1Card(Map<String, dynamic>.from(row as Map));
+          if (ids.add('${card.userType}:${card.postId}')) posts.add(card);
+        }
+        return posts.length - before;
+      }
+      var more = true;
+      if (!stage1Done) {
+        try {
+          final response = await homeRespository.getTravelStage1(
+            latitude: latitude, longitude: longitude,
+            sessionId: session, cursor: next, postType: type,
+            within10km: within, distanceKm: distance, userTime: time, propertyStatus: property,
+            foodPlaceTypeIndex: foodPlace,
+          ).timeout(_feedTimeout);
+          if (isClosed || generation != _feedRequestGeneration || !state.isTraveledMode) {
+            debugPrint("[TRAVEL] discarded stale Stage 1 generation=$generation current=$_feedRequestGeneration");
+            return;
+          }
+          final cursor = response['next_cursor']?.toString() ?? '';
+          more = response['has_more'] == true;
+          if (more && (cursor.isEmpty || cursor == next)) {
+            throw const FormatException('Stage 1 cursor did not advance');
+          }
+          next = cursor;
+          append(response['posts'] as List);
+          stage1Done = !more;
+          if (posts.isNotEmpty) {
+            _rememberFeed(cacheKey, posts);
+            emit(state.copyWith(userPostModel: _applyConfirmedFollows(posts),
+              getPostApiStatus: ApiStatus.success, suggestionPostsModel: [],
+              isLoadingMore: true, hasMore: more,
+              nextCursor: next, turnedOnTravelMode: false));
+          }
+        } on TimeoutException {
+          rethrow;
+        }
+      }
+      debugPrint("[TRAVEL] stage1Done=$stage1Done filtered=$filtered type=$type");
+      if (stage1Done && !filtered) {
+        try {
+          final response = await homeRespository.getTravelStage2(
+            latitude: latitude, longitude: longitude,
+            sessionId: session, seen: seen, postType: type,
+          ).timeout(_feedTimeout);
+          if (isClosed || generation != _feedRequestGeneration || !state.isTraveledMode) return;
+          final rows = response['posts'] as List;
+          final nextSeen = response['seen'] as int;
+          final added = append(rows);
+          // The server can cycle through its completed catalog. Stop when
+          // a page adds no unique cards rather than repeating indefinitely.
+          more = nextSeen > seen && added > 0;
+          seen = nextSeen;
+          next = '';
+          debugPrint('[TRAVEL] stage2 added=$added seen=$seen has_more=$more');
+        } catch (e) {
+          if (isClosed || generation != _feedRequestGeneration || !state.isTraveledMode) return;
+          // Keep successfully loaded cards, and show an explicit retry state.
+          debugPrint('[TRAVEL] Stage 2 failed; keeping loaded posts: ${e.runtimeType}');
+          rethrow;
+        }
+      }
+      if (posts.isEmpty && more) throw const FormatException('Feed pagination incomplete');
+      _rememberFeed(cacheKey, posts);
+      _travelStage1Done = stage1Done;
+      _travelSeen = seen;
+      emit(state.copyWith(
+        userPostModel: _applyConfirmedFollows(posts),
+        getPostApiStatus: ApiStatus.success,
+        turnedOnTravelMode: false,
+        suggestionPostsModel: [],
+        nextCursor: next, hasMore: more, isLoadingMore: false,
+      ));
+    } catch (e) {
+      debugPrint("[TRAVEL] _getTravelV2 failed: ${e.runtimeType}${e is FormatException ? ": ${e.message}" : ""}");
+      if (isClosed || generation != _feedRequestGeneration || !state.isTraveledMode) return;
+      log('Stage 1 feed: $e');
+      final fallback = _feedCache[cacheKey] ?? cached;
+      emit(state.copyWith(userPostModel: _applyConfirmedFollows(List.of(fallback)),
+        suggestionPostsModel: [], getPostApiStatus: ApiStatus.failed,
+        hasMore: false, isLoadingMore: false, turnedOnTravelMode: false));
+    }
+  }
+
+  Future<void> getUserPost({bool loadMore = false}) async {
+    if (state.userType == UserType.user && !state.isTraveledMode &&
+        state.secondaryUserType == UserType.user) {
+      await _getHomeStage1(loadMore: loadMore);
+      return;
+    }
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
 
     emit(
       state.copyWith(
@@ -111,6 +599,7 @@ class HomeCubit extends Cubit<HomeState> {
         filterType: state.categoryIndex == 0 ? null : state.categoryIndex,
         cursor: loadMore ? state.nextCursor : null,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
 
       final page = normalizeFeedResponse(response);
 
@@ -118,6 +607,10 @@ class HomeCubit extends Cubit<HomeState> {
         emit(
           state.copyWith(
             suggestionPostsModel: page.suggestions,
+            userPostModel: [],
+            isLoadingMore: false,
+            hasMore: false,
+            nextCursor: '',
             getPostApiStatus: ApiStatus.success,
           ),
         );
@@ -162,8 +655,8 @@ class HomeCubit extends Cubit<HomeState> {
           getPostApiStatus: ApiStatus.success,
           userPostModel:
               loadMore
-                  ? [...state.userPostModel ?? [], ...newPosts] // append
-                  : newPosts, // fresh load
+                  ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                  : _applyConfirmedFollows(newPosts), // fresh load
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           isLoadingMore: false,
@@ -171,6 +664,8 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      debugPrint("[FEED] getUserPost failed: ${e.runtimeType}${e is FormatException ? ": ${e.message}" : ""}");
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -273,6 +768,7 @@ class HomeCubit extends Cubit<HomeState> {
     bool? isBlogger,
     bool? isPostById,
   }) async {
+    final commentProfile = commentProfileCubit;
     // Take the text out of the controller before anything awaits.
     //
     // The in-flight guard alone was not enough: the moment the request
@@ -317,29 +813,7 @@ class HomeCubit extends Cubit<HomeState> {
         isOrg: isOrg,
         isUser: isUser,
       );
-      if (isPostById ?? false) {
-        final updatedPost = state.postById?.copyWith(
-          commentCount: (state.postById?.commentCount ?? 0) + 1,
-        );
-        emit(state.copyWith(postById: updatedPost));
-      } else {
-        List<CommonPostWidgetDetails>? updatedPosts =
-            state.userPostModel?.map((post) {
-              if (post.postId == postId) {
-                return post.copyWith(
-                  commentCount: (post.commentCount ?? 0) + 1,
-                );
-              }
-              return post;
-            }).toList();
-        emit(state.copyWith(userPostModel: updatedPosts));
-        navigatorKey.currentContext?.read<ProfileCubit>().updateCommentCount(
-          postId,
-        );
-      }
-      // Marked success outside the branch: the isPostById path used to leave
-      // the status at `loading` forever, which kept the spinner up and would
-      // otherwise let the in-flight guard below lock the screen permanently.
+      _syncConfirmedCommentCount(postId, 1, commentProfile);
       emit(state.copyWith(postCommentApiStatus: ApiStatus.success));
     } catch (e) {
       // Put the text back: it was cleared up front to close the duplicate-tap
@@ -443,7 +917,10 @@ class HomeCubit extends Cubit<HomeState> {
   /// comment posted to /users/blog_comments whatever it actually was.
   void loadCommentsForPost(CommonPostWidgetDetails? post) {
     final postId = post?.postId ?? '';
-    if (post == null || postId.isEmpty) return;
+    if (post == null || postId.isEmpty) {
+      emit(state.copyWith(getCommentsApiStatus: ApiStatus.failed));
+      return;
+    }
 
     final role = state.userType;
     if (role == UserType.organization) {
@@ -498,6 +975,7 @@ class HomeCubit extends Cubit<HomeState> {
     required String postId,
     bool isPostById = false,
   }) async {
+    final commentProfile = commentProfileCubit;
     // Take the text out of the controller before anything awaits.
     //
     // The in-flight guard alone was not enough: the moment the request
@@ -535,26 +1013,7 @@ class HomeCubit extends Cubit<HomeState> {
       );
       AppSnackBar.show(text: "Comment added successfully");
       getBloggerPostComment(postId);
-      if (isPostById) {
-        final updatedPost = state.postById?.copyWith(
-          commentCount: (state.postById?.commentCount ?? 0) + 1,
-        );
-        emit(state.copyWith(postById: updatedPost));
-      } else {
-        List<CommonPostWidgetDetails>? updatedPosts =
-            state.userPostModel?.map((post) {
-              if (post.postId == postId) {
-                return post.copyWith(
-                  commentCount: (post.commentCount ?? 0) + 1,
-                );
-              }
-              return post;
-            }).toList();
-        emit(state.copyWith(userPostModel: updatedPosts));
-        navigatorKey.currentContext?.read<ProfileCubit>().updateCommentCount(
-          postId,
-        );
-      }
+      _syncConfirmedCommentCount(postId, 1, commentProfile);
       emit(state.copyWith(postCommentApiStatus: ApiStatus.success));
     } catch (e) {
       // Put the text back: it was cleared up front to close the duplicate-tap
@@ -585,51 +1044,73 @@ class HomeCubit extends Cubit<HomeState> {
     bool? isOrg,
     bool? isBlogger,
   }) async {
+    if (isBlogger != true && (isUser == true || isOrg == true || _commentPostId == postId)) {
+      await _loadCommentsV2(postId, organizationPost: isOrg ?? (isUser == true ? false : _commentOrgPost));
+      return;
+    }
+    _commentPostId = null;
+    final requestId = ++_commentsRequestId;
+    emit(state.copyWith(getCommentsApiStatus: ApiStatus.loading, commentsNextCursor: '', hasMoreComments: false, isLoadingMoreComments: false, replyNextCursors: const {}, replyHasMore: const {}, loadingReplyIds: const {},));
     try {
       final response = await homeRespository.getPostComment(
         postId: postId,
         isBlogger: isBlogger,
         isOrg: isOrg,
         isUser: isUser,
-      );
+      ).timeout(const Duration(seconds: 20));
       final List<CommentModel> comments = parseComments(response);
+      if (isClosed || requestId != _commentsRequestId) return;
       emit(
         state.copyWith(
           postComment: comments,
-          commentController: TextEditingController(),
+          getCommentsApiStatus: ApiStatus.success,
         ),
       );
     } catch (e) {
+      if (isClosed || requestId != _commentsRequestId) return;
+      emit(state.copyWith(getCommentsApiStatus: ApiStatus.failed));
       log(e.getErrorMessage ?? '');
     }
   }
 
   void getOrgsComment(String postId) async {
+    _commentPostId = null;
+    final requestId = ++_commentsRequestId;
+    emit(state.copyWith(getCommentsApiStatus: ApiStatus.loading, commentsNextCursor: '', hasMoreComments: false, isLoadingMoreComments: false, replyNextCursors: const {}, replyHasMore: const {}, loadingReplyIds: const {},));
     try {
-      final response = await homeRespository.getPostComment(postId: postId);
+      final response = await homeRespository.getPostComment(postId: postId).timeout(const Duration(seconds: 20));
       final List<CommentModel> comments = parseComments(response);
+      if (isClosed || requestId != _commentsRequestId) return;
       emit(
         state.copyWith(
           postComment: comments,
-          commentController: TextEditingController(),
+          getCommentsApiStatus: ApiStatus.success,
         ),
       );
     } catch (e) {
+      if (isClosed || requestId != _commentsRequestId) return;
+      emit(state.copyWith(getCommentsApiStatus: ApiStatus.failed));
       log(e.getErrorMessage ?? '');
     }
   }
 
   void getBlogsComment(String postId) async {
+    _commentPostId = null;
+    final requestId = ++_commentsRequestId;
+    emit(state.copyWith(getCommentsApiStatus: ApiStatus.loading, commentsNextCursor: '', hasMoreComments: false, isLoadingMoreComments: false, replyNextCursors: const {}, replyHasMore: const {}, loadingReplyIds: const {},));
     try {
-      final response = await homeRespository.getPostComment(postId: postId);
+      final response = await homeRespository.getPostComment(postId: postId).timeout(const Duration(seconds: 20));
       final List<CommentModel> comments = parseComments(response);
+      if (isClosed || requestId != _commentsRequestId) return;
       emit(
         state.copyWith(
           postComment: comments,
-          commentController: TextEditingController(),
+          getCommentsApiStatus: ApiStatus.success,
         ),
       );
     } catch (e) {
+      if (isClosed || requestId != _commentsRequestId) return;
+      emit(state.copyWith(getCommentsApiStatus: ApiStatus.failed));
       log(e.getErrorMessage ?? '');
     }
   }
@@ -776,12 +1257,23 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void onCategoryChanged(int index) {
+    ++_feedRequestGeneration;
+    _stage1Session = null;
+    _stage1Done = false;
+    _stage2Seen = 0;
+    _v2RangeApplied = false;
+    _v2Within10km = false;
+    debugPrint("[FEED] category=$index role=${state.secondaryUserType} travel=${state.isTraveledMode}");
     emit(
       state.copyWith(
         categoryIndex: index,
+        getPostApiStatus: ApiStatus.loading,
+        isLoadingMore: false,
+        hasMore: true,
         userPostModel: [],
         currentPage: 0,
         propertyStatusIndex: 0,
+        foodPlaceTypeIndex: 0,
         selectedDateRange: '',
         nextCursor: '',
       ),
@@ -817,8 +1309,9 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void getOrgaizationPost({bool loadMore = false}) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+  Future<void> getOrgaizationPost({bool loadMore = false}) async {
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
     emit(
       state.copyWith(
         getPostApiStatus: loadMore ? state.getPostApiStatus : ApiStatus.loading,
@@ -830,20 +1323,16 @@ class HomeCubit extends Cubit<HomeState> {
         tabIndex: postType(),
         offset: loadMore ? state.currentPage + 1 : 0,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       final List<dynamic> jsonList = response;
       if (jsonList.isNotEmpty) {
-        final List<OrganizationPostModel> posts =
-            jsonList
-                .map(
-                  (item) => OrganizationPostModel.fromJson(
-                    item as Map<String, dynamic>,
-                  ),
-                )
-                .toList();
-
-        final List<CommonPostWidgetDetails> newPosts =
-            posts.map((item) {
+        final List<CommonPostWidgetDetails> newPosts = jsonList.map((raw) {
+              final row = Map<String, dynamic>.from(raw as Map);
+              final item = OrganizationPostModel.fromJson(row);
               return CommonPostWidgetDetails(
+                organizationPropertyFlag: row['is_property_post'] is bool ? row['is_property_post'] as bool : null,
+                organizationShowLocation: row['show_location'] is bool ? row['show_location'] as bool : null,
+                isEdit: true,
                 fullName: item.organizationName,
                 dateTimeAgo: item.datetime?.timeAgo() ?? '',
                 postId: item.postId,
@@ -852,7 +1341,9 @@ class HomeCubit extends Cubit<HomeState> {
                 long: item.longitude,
                 isUserUpVoted: item.orgIsvoted,
                 upVoteCount: item.totalUpvotes,
-                midea: item.mediaFiles,
+                views: _readFeedCount(row['views']),
+                mapCounts: _readFeedCount(row['map_counts']),
+                midea: item.mediaFiles?.where((url) => url.trim().isNotEmpty).toList(),
                 profile: item.profilePic,
                 isOrganizationPost: true,
                 userId: item.organizationId,
@@ -872,8 +1363,8 @@ class HomeCubit extends Cubit<HomeState> {
             getPostApiStatus: ApiStatus.success,
             userPostModel:
                 loadMore
-                    ? [...state.userPostModel ?? [], ...newPosts] // append
-                    : newPosts,
+                    ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                    : _applyConfirmedFollows(newPosts),
             currentPage: loadMore ? state.currentPage + 1 : 0,
             hasMore: newPosts.length >= 5, //
             suggestionPostsModel: [],
@@ -912,6 +1403,7 @@ class HomeCubit extends Cubit<HomeState> {
         );
       }
     } catch (e) {
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -941,12 +1433,13 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void getBloggerPost({
+  Future<void> getBloggerPost({
     bool loadMore = false,
     double? lat,
     double? long,
   }) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
     emit(
       state.copyWith(
         getPostApiStatus: loadMore ? state.getPostApiStatus : ApiStatus.loading,
@@ -959,6 +1452,7 @@ class HomeCubit extends Cubit<HomeState> {
         postType: state.categoryIndex == 0 ? null : state.categoryIndex,
         offset: loadMore ? state.currentPage + 1 : 0,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       final List<dynamic> jsonList = response;
       if (jsonList.isNotEmpty) {
         final List<OrganizationPostModel> posts =
@@ -1000,8 +1494,8 @@ class HomeCubit extends Cubit<HomeState> {
             getPostApiStatus: ApiStatus.success,
             userPostModel:
                 loadMore
-                    ? [...state.userPostModel ?? [], ...newPosts] // append
-                    : newPosts, // fresh load
+                    ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                    : _applyConfirmedFollows(newPosts), // fresh load
             currentPage: loadMore ? state.currentPage + 1 : 0,
             hasMore: newPosts.length >= 5,
             isLoadingMore: false,
@@ -1039,6 +1533,7 @@ class HomeCubit extends Cubit<HomeState> {
         );
       }
     } catch (e) {
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -1049,10 +1544,104 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
+  int _commentsRequestId = 0;
+  String? _commentPostId;
+  bool _commentOrgPost = false;
+  bool _commentOrgViewer = false;
+
+  List<CommentModel> _mergeCommentPage(List<CommentModel> old, List<CommentModel> incoming) {
+    final ids = old.map((c) => c.commentId).toSet();
+    return [...old, ...incoming.where((c) => c.commentId != null && ids.add(c.commentId))];
+  }
+
+  Future<void> _loadCommentsV2(String postId, {required bool organizationPost,
+      bool organizationViewer = false, bool loadMore = false}) async {
+    if (isClosed || postId.isEmpty) return;
+    if (loadMore && (_commentPostId != postId || !state.hasMoreComments ||
+        state.isLoadingMoreComments || state.getCommentsApiStatus == ApiStatus.loading)) return;
+    if (!loadMore) {
+      ++_commentsRequestId;
+      _commentPostId = postId;
+      _commentOrgPost = organizationPost;
+      _commentOrgViewer = organizationViewer;
+      emit(state.copyWith(getCommentsApiStatus: ApiStatus.loading, postComment: [], commentsNextCursor: '', hasMoreComments: false, isLoadingMoreComments: false, replyNextCursors: const {}, replyHasMore: const {}, loadingReplyIds: const {},));
+    } else {
+      emit(state.copyWith(isLoadingMoreComments: true));
+    }
+    final generation = _commentsRequestId;
+    final cursor = loadMore ? state.commentsNextCursor : '';
+    try {
+      final response = await homeRespository.getCommentsV2(postId: postId,
+        organizationPost: organizationPost, organizationViewer: organizationViewer,
+        cursor: cursor).timeout(const Duration(seconds: 20));
+      if (isClosed || generation != _commentsRequestId) return;
+      final page = response['pagination'] as Map;
+      final next = page['next_cursor']?.toString() ?? '';
+      final more = page['has_more'] == true;
+      if (more && (next.isEmpty || next == cursor)) throw const FormatException('Comment cursor did not advance');
+      final rows = parseComments(response['data'] as List<dynamic>);
+      emit(state.copyWith(postComment: _mergeCommentPage(loadMore ? state.postComment : [], rows),
+        commentsNextCursor: next, hasMoreComments: more, isLoadingMoreComments: false,
+        getCommentsApiStatus: ApiStatus.success));
+    } catch (e) {
+      if (isClosed || generation != _commentsRequestId) return;
+      debugPrint('[COMMENTS] page failed: ${e.runtimeType}');
+      emit(state.copyWith(isLoadingMoreComments: false,
+        getCommentsApiStatus: loadMore ? ApiStatus.success : ApiStatus.failed));
+    }
+  }
+
+  Future<void> loadMoreComments() async {
+    final id = _commentPostId;
+    if (id == null) return;
+    await _loadCommentsV2(id, organizationPost: _commentOrgPost,
+      organizationViewer: _commentOrgViewer, loadMore: true);
+  }
+
+  Future<void> loadCommentReplies(String commentId) async {
+    final postId = _commentPostId;
+    if (isClosed || postId == null || commentId.isEmpty ||
+        state.loadingReplyIds.contains(commentId) || state.replyHasMore[commentId] == false ||
+        !state.postComment.any((c) => c.commentId == commentId)) return;
+    final generation = _commentsRequestId;
+    final cursor = state.replyNextCursors[commentId] ?? '';
+    emit(state.copyWith(loadingReplyIds: {...state.loadingReplyIds, commentId}));
+    try {
+      final response = await homeRespository.getCommentRepliesV2(postId: postId,
+        commentId: commentId, organizationPost: _commentOrgPost,
+        organizationViewer: _commentOrgViewer, cursor: cursor).timeout(const Duration(seconds: 20));
+      if (isClosed || generation != _commentsRequestId) return;
+      final page = response['pagination'] as Map;
+      final next = page['next_cursor']?.toString() ?? '';
+      final more = page['has_more'] == true;
+      if (more && (next.isEmpty || next == cursor)) throw const FormatException('Reply cursor did not advance');
+      final data = Map<String, dynamic>.from(response['data'] as Map);
+      final parent = CommentModel.fromJson(data);
+      final rows = state.postComment.map((c) => c.commentId == commentId
+        ? c.copyWith(replies: _mergeCommentPage(c.replies ?? [], parent.replies ?? []),
+          replyCount: parent.replyCount) : c).toList();
+      emit(state.copyWith(postComment: rows,
+        replyNextCursors: {...state.replyNextCursors, commentId: next},
+        replyHasMore: {...state.replyHasMore, commentId: more}));
+    } catch (e) {
+      if (!isClosed && generation == _commentsRequestId) debugPrint('[COMMENTS] replies failed: ${e.runtimeType}');
+    } finally {
+      if (!isClosed && generation == _commentsRequestId) {
+        emit(state.copyWith(loadingReplyIds: {...state.loadingReplyIds}..remove(commentId)));
+      }
+    }
+  }
+
+
   void resetTheComment() {
+    _commentPostId = null;
+    _commentsRequestId++;
+    state.commentController.clear();
     emit(
       state.copyWith(
         postComment: [],
+        commentsNextCursor: '', hasMoreComments: false, isLoadingMoreComments: false, replyNextCursors: const {}, replyHasMore: const {}, loadingReplyIds: const {},
+        getCommentsApiStatus: ApiStatus.loading,
         showSendButton: false,
         postCommentApiStatus: ApiStatus.int,
         // Reply mode used to survive leaving the screen: commentId stayed set,
@@ -1066,33 +1655,28 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void getOrgPostComment(String postId) async {
-    try {
-      final response = await homeRespository.getOrgPostComment(postId: postId);
-      final List<CommentModel> comments = parseComments(response);
-      emit(
-        state.copyWith(
-          postComment: comments,
-          commentController: TextEditingController(),
-        ),
-      );
-    } catch (e) {
-      log(e.getErrorMessage ?? '');
-    }
+    await _loadCommentsV2(postId, organizationPost: true, organizationViewer: true);
   }
 
   void getBloggerPostComment(String postId) async {
+    _commentPostId = null;
+    final requestId = ++_commentsRequestId;
+    emit(state.copyWith(getCommentsApiStatus: ApiStatus.loading, commentsNextCursor: '', hasMoreComments: false, isLoadingMoreComments: false, replyNextCursors: const {}, replyHasMore: const {}, loadingReplyIds: const {},));
     try {
       final response = await homeRespository.getBlogsPostComment(
         postId: postId,
-      );
+      ).timeout(const Duration(seconds: 20));
       final List<CommentModel> comments = parseComments(response);
+      if (isClosed || requestId != _commentsRequestId) return;
       emit(
         state.copyWith(
           postComment: comments,
-          commentController: TextEditingController(),
+          getCommentsApiStatus: ApiStatus.success,
         ),
       );
     } catch (e) {
+      if (isClosed || requestId != _commentsRequestId) return;
+      emit(state.copyWith(getCommentsApiStatus: ApiStatus.failed));
       log(e.getErrorMessage ?? '');
     }
   }
@@ -1101,6 +1685,7 @@ class HomeCubit extends Cubit<HomeState> {
   /// bump lives on `state.postById` rather than in the feed list — matching
   /// postComment. Defaults to false, so feed callers are unaffected.
   void postOrgsComment({required String postId, bool isPostById = false}) async {
+    final commentProfile = commentProfileCubit;
     // Take the text out of the controller before anything awaits.
     //
     // The in-flight guard alone was not enough: the moment the request
@@ -1138,26 +1723,7 @@ class HomeCubit extends Cubit<HomeState> {
       );
       AppSnackBar.show(text: "Comment added successfully");
       getOrgPostComment(postId);
-      if (isPostById) {
-        final updatedPost = state.postById?.copyWith(
-          commentCount: (state.postById?.commentCount ?? 0) + 1,
-        );
-        emit(state.copyWith(postById: updatedPost));
-      } else {
-        List<CommonPostWidgetDetails>? updatedPosts =
-            state.userPostModel?.map((post) {
-              if (post.postId == postId) {
-                return post.copyWith(
-                  commentCount: (post.commentCount ?? 0) + 1,
-                );
-              }
-              return post;
-            }).toList();
-        emit(state.copyWith(userPostModel: updatedPosts));
-        navigatorKey.currentContext?.read<ProfileCubit>().updateCommentCount(
-          postId,
-        );
-      }
+      _syncConfirmedCommentCount(postId, 1, commentProfile);
       emit(state.copyWith(postCommentApiStatus: ApiStatus.success));
     } catch (e) {
       // Put the text back: it was cleared up front to close the duplicate-tap
@@ -1230,10 +1796,66 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
+  bool _manualFeedRefresh = false;
+  int _manualRefreshTicket = 0;
+
+  /// A confirmed edit must reload the active query, even during pagination.
+  Future<void> refreshAfterPostEdit() => refreshCurrentFeed(afterEdit: true);
+
+  /// Refresh the active category without resetting the selected filters.
+  Future<void> refreshCurrentFeed({bool afterEdit = false}) async {
+    if (isClosed || state.userType == null || _switchingTravelMode) return;
+    if (!afterEdit && (_manualFeedRefresh || _paginationDispatchPending ||
+        state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final ticket = ++_manualRefreshTicket;
+    _manualFeedRefresh = true;
+    try {
+      debugPrint('[FEED] ${afterEdit ? "post-edit refresh" : "manual pull-to-refresh"} '
+          'category=${state.categoryIndex} travel=${state.isTraveledMode} '
+          'distance=${state.distanceRange} rangeApplied=$_v2RangeApplied '
+          'within10km=$_v2Within10km offer=${state.selectedDateRange} '
+          'foodPlace=${state.foodPlaceTypeIndex} property=${getPropertyStatus()}');
+      if (state.userType == UserType.user) {
+        final secondary = state.secondaryUserType;
+        if (secondary == UserType.user ||
+            (secondary == UserType.organization && _v2Category() != null)) {
+          if (state.isTraveledMode) {
+            await _getTravelV2(loadMore: false, preserveCurrent: true);
+          } else {
+            await _getHomeStage1(loadMore: false, preserveCurrent: true);
+          }
+        } else if (secondary == UserType.organization) {
+          if (state.isTraveledMode) {
+            await getTravelModeOrganizationPost();
+          } else {
+            await getUserOrganizationPost();
+          }
+        } else if (secondary == UserType.blogger) {
+          if (state.isTraveledMode) {
+            await getTravelModeBloggerPost();
+          } else {
+            await getUserBloggerPost();
+          }
+        }
+      } else if (state.userType == UserType.organization) {
+        await getOrgaizationPost();
+      } else if (state.userType == UserType.blogger) {
+        await getBloggerPost();
+      }
+    } finally {
+      if (ticket == _manualRefreshTicket) _manualFeedRefresh = false;
+    }
+  }
+
   void roleBasedAccess({
     bool lodeMore = false,
     required bool isUserProfileNeedToCall,
   }) async {
+    if (_switchingTravelMode) return;
+    if (lodeMore && (_manualFeedRefresh || _paginationDispatchPending || state.isLoadingMore || !state.hasMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final dispatchGeneration = lodeMore ? _feedRequestGeneration : ++_feedRequestGeneration;
+    if (lodeMore) _paginationDispatchPending = true;
+
     // Claim the loading state BEFORE the first await, not after.
     //
     // Every tab in the bottom navigation renders the same userPostModel out of
@@ -1258,9 +1880,39 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     }
-    final travelMode = await SecureStorage.instance.readBool(
-      AppStrings.travelMode,
-    );
+    bool travelMode;
+    LatLng? restoredPin;
+    try {
+      final storage = SecureStorage.instance;
+      travelMode = await storage.readBool(AppStrings.travelMode);
+      if (travelMode && state.userType == UserType.user) {
+        restoredPin = state.travelModeLatLong;
+        if (!_validTravelPin(restoredPin)) {
+          final lat = double.tryParse(await storage.read(AppStrings.lat) ?? '');
+          final lng = double.tryParse(await storage.read(AppStrings.long) ?? '');
+          if (lat != null && lng != null && lat.isFinite && lng.isFinite &&
+              lat.abs() <= 90 && lng.abs() <= 180) {
+            restoredPin = LatLng(lat, lng);
+          }
+        }
+        if (isClosed || dispatchGeneration != _feedRequestGeneration || _switchingTravelMode) return;
+        if (!_validTravelPin(restoredPin)) {
+          debugPrint('[TRAVEL] saved destination unavailable; returning to Normal Mode');
+          travelMode = false;
+          // Recover the current screen without persisting a racing change.
+        }
+      } else {
+        travelMode = false;
+      }
+    } catch (e) {
+      if (!isClosed && dispatchGeneration == _feedRequestGeneration && !lodeMore) {
+        emit(state.copyWith(getPostApiStatus: ApiStatus.failed, isLoadingMore: false));
+      }
+      return;
+    } finally {
+      if (lodeMore) _paginationDispatchPending = false;
+    }
+    if (isClosed || dispatchGeneration != _feedRequestGeneration || _switchingTravelMode) return;
     // Deliberately does NOT reset distanceRange. It used to pass
     // `distanceRange: 15` here, which threw away the user's chosen radius on
     // every call — and this runs on feed pagination, after creating a post,
@@ -1268,10 +1920,13 @@ class HomeCubit extends Cubit<HomeState> {
     // snapping back: the reset landed before the fetches below, so the next
     // page was actually requested at 15 km while the user had asked for 20,
     // quietly dropping posts between the two. The initial 15 comes from
-    // HomeState.init(); onTraveledModeOn still clears it on purpose when
-    // travel mode is toggled.
-    emit(state.copyWith(isTraveledMode: travelMode));
-    Future.delayed(Duration(seconds: 2));
+    // HomeState.init(); mode switching also preserves the selected radius.
+    emit(state.copyWith(
+      isTraveledMode: travelMode,
+      travelModeLatLong: restoredPin,
+      clearTravelModeLatLong: !travelMode,
+      turnedOnTravelMode: travelMode ? state.turnedOnTravelMode : false,
+    ));
     if (state.userType == UserType.user) {
       emit(state.copyWith(userType: UserType.user));
 
@@ -1366,8 +2021,13 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void getUserOrganizationPost({bool loadMore = false}) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+  Future<void> getUserOrganizationPost({bool loadMore = false}) async {
+    if (_normalV2Feed && state.secondaryUserType == UserType.organization && _v2Category() != null) {
+      await _getHomeStage1(loadMore: loadMore);
+      return;
+    }
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
 
     emit(
       state.copyWith(
@@ -1390,6 +2050,7 @@ class HomeCubit extends Cubit<HomeState> {
                 : '',
         propertyStatus: state.categoryIndex == 6 ? getPropertyStatus() : null,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
 
       final page = normalizeFeedResponse(response);
 
@@ -1397,6 +2058,10 @@ class HomeCubit extends Cubit<HomeState> {
         emit(
           state.copyWith(
             suggestionPostsModel: page.suggestions,
+            userPostModel: [],
+            isLoadingMore: false,
+            hasMore: false,
+            nextCursor: '',
             getPostApiStatus: ApiStatus.success,
           ),
         );
@@ -1449,8 +2114,8 @@ class HomeCubit extends Cubit<HomeState> {
           getPostApiStatus: ApiStatus.success,
           userPostModel:
               loadMore
-                  ? [...state.userPostModel ?? [], ...newPosts] // append
-                  : newPosts, // fresh load
+                  ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                  : _applyConfirmedFollows(newPosts), // fresh load
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           isLoadingMore: false,
@@ -1458,6 +2123,8 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      debugPrint("[FEED] getUserOrganizationPost failed: ${e.runtimeType}${e is FormatException ? ": ${e.message}" : ""}");
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -1471,6 +2138,7 @@ class HomeCubit extends Cubit<HomeState> {
   void onChangeSecondaryUserType({
     required UserType userType,
     required bool isUserProfileNeedToCall,
+    bool fetchFeed = true,
   }) {
     emit(
       state.copyWith(
@@ -1480,11 +2148,12 @@ class HomeCubit extends Cubit<HomeState> {
         backUserType: userType,
       ),
     );
-    roleBasedAccess(isUserProfileNeedToCall: isUserProfileNeedToCall);
+    if (fetchFeed) roleBasedAccess(isUserProfileNeedToCall: isUserProfileNeedToCall);
   }
 
-  void getUserBloggerPost({bool loadMore = false}) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+  Future<void> getUserBloggerPost({bool loadMore = false}) async {
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
 
     emit(
       state.copyWith(
@@ -1501,6 +2170,7 @@ class HomeCubit extends Cubit<HomeState> {
         category: state.categoryIndex == 0 ? null : state.categoryIndex,
         cursor: loadMore ? state.nextCursor : null,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
 
       final page = normalizeFeedResponse(response);
 
@@ -1508,6 +2178,10 @@ class HomeCubit extends Cubit<HomeState> {
         emit(
           state.copyWith(
             suggestionPostsModel: page.suggestions,
+            userPostModel: [],
+            isLoadingMore: false,
+            hasMore: false,
+            nextCursor: '',
             getPostApiStatus: ApiStatus.success,
           ),
         );
@@ -1560,14 +2234,15 @@ class HomeCubit extends Cubit<HomeState> {
           suggestionPostsModel: [],
           userPostModel:
               loadMore
-                  ? [...state.userPostModel ?? [], ...newPosts] // append
-                  : newPosts, // fresh load
+                  ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                  : _applyConfirmedFollows(newPosts), // fresh load
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           isLoadingMore: false,
         ),
       );
     } catch (e) {
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -1575,6 +2250,40 @@ class HomeCubit extends Cubit<HomeState> {
           isLoadingMore: false,
         ),
       );
+    }
+  }
+
+  /// Apply category filters in one state update and one feed request.
+  void applyCategoryFilters({
+    required int distance,
+    required String date,
+    required int propertyStatus,
+    int foodPlaceTypeIndex = 0,
+    bool rangeApplied = true,
+  }) {
+    _v2RangeApplied = rangeApplied;
+    emit(state.copyWith(
+      distanceRange: distance,
+      selectedDateRange: date,
+      propertyStatusIndex: propertyStatus,
+      foodPlaceTypeIndex: rangeApplied ? foodPlaceTypeIndex : 0,
+      userPostModel: [],
+      currentPage: 0,
+      nextCursor: '',
+      hasMore: true,
+    ));
+    if (state.secondaryUserType == UserType.organization) {
+      if (state.isTraveledMode) {
+        getTravelModeOrganizationPost();
+      } else {
+        getUserOrganizationPost();
+      }
+    } else if (state.secondaryUserType == UserType.blogger) {
+      if (state.isTraveledMode) {
+        getTravelModeBloggerPost();
+      } else {
+        getUserBloggerPost();
+      }
     }
   }
 
@@ -1626,33 +2335,74 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void onTraveledModeOn() async {
-    emit(
-      state.copyWith(
-        isTraveledMode: !state.isTraveledMode,
-        turnedOnTravelMode: !state.isTraveledMode,
-        categoryIndex: 0,
-        distanceRange: 15,
+  bool _switchingTravelMode = false;
+
+  bool _validTravelPin(LatLng? pin) => pin != null &&
+      pin.latitude.isFinite && pin.longitude.isFinite &&
+      pin.latitude.abs() <= 90 && pin.longitude.abs() <= 180 &&
+      !(pin.latitude == 0 && pin.longitude == 0);
+
+  Future<void> onTraveledModeOn({LatLng? destination}) async {
+    if (_switchingTravelMode || isClosed || state.userType != UserType.user) return;
+    final enabling = !state.isTraveledMode;
+    if (enabling && !_validTravelPin(destination)) return;
+    _switchingTravelMode = true;
+    try {
+      // Persist the coordinates BEFORE the active flag, then publish the new
+      // state. No feed request may see active Travel Mode without a pin.
+      final storage = SecureStorage.instance;
+      if (enabling) {
+        final pin = destination!;
+        await storage.write(AppStrings.lat, pin.latitude.toString());
+        await storage.write(AppStrings.long, pin.longitude.toString());
+        await storage.saveBool(AppStrings.travelMode, true);
+      } else {
+        await storage.saveBool(AppStrings.travelMode, false);
+        await storage.delete(AppStrings.lat);
+        await storage.delete(AppStrings.long);
+      }
+      if (isClosed) return;
+      ++_feedRequestGeneration;
+      _travelSession = null;
+      _travelStage1Done = false;
+      _travelSeen = 0;
+      _stage1Session = null;
+      _stage1Done = false;
+      _stage2Seen = 0;
+      // Category and filter selections are shared across both modes.
+      // Reset pagination only; never reset the selected feed role or filters.
+      emit(state.copyWith(
+        isTraveledMode: enabling,
+        turnedOnTravelMode: enabling,
+        travelModeLatLong: destination,
+        clearTravelModeLatLong: !enabling,
+        currentPage: 0,
         travelNotification: [],
-      ),
-    );
-    await SecureStorage.instance.saveBool(
-      AppStrings.travelMode,
-      state.isTraveledMode,
-    );
-    if (!state.isTraveledMode) {
-      roleBasedAccess(isUserProfileNeedToCall: false);
-      await SecureStorage.instance.delete(AppStrings.lat);
-      await SecureStorage.instance.delete(AppStrings.long);
+        userPostModel: [],
+        suggestionPostsModel: [],
+        getPostApiStatus: ApiStatus.loading,
+        nextCursor: '',
+        hasMore: true,
+        isLoadingMore: false,
+      ));
+      debugPrint('[TRAVEL] mode=${enabling ? "active, destination confirmed" : "normal"} '
+          'category=${state.categoryIndex} type=${_v2Category()} '
+          'role=${state.secondaryUserType} rangeApplied=$_v2RangeApplied '
+          'within10km=$_v2Within10km distance=${state.distanceRange} '
+          'date=${state.selectedDateRange} propertyStatus=${state.propertyStatusIndex}');
+    } finally {
+      _switchingTravelMode = false;
     }
+    if (!isClosed) roleBasedAccess(isUserProfileNeedToCall: false);
   }
 
-  void getTravelModeBloggerPost({
+  Future<void> getTravelModeBloggerPost({
     double? lat,
     double? long,
     bool loadMore = false,
   }) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
 
     emit(
       state.copyWith(
@@ -1681,6 +2431,7 @@ class HomeCubit extends Cubit<HomeState> {
         isFollowed: state.onlyFollowedBlogger,
         cursor: loadMore ? state.nextCursor : null,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
 
       final page = normalizeFeedResponse(response);
 
@@ -1688,6 +2439,10 @@ class HomeCubit extends Cubit<HomeState> {
         emit(
           state.copyWith(
             suggestionPostsModel: page.suggestions,
+            userPostModel: [],
+            isLoadingMore: false,
+            hasMore: false,
+            nextCursor: '',
             getPostApiStatus: ApiStatus.success,
             turnedOnTravelMode: false,
           ),
@@ -1740,8 +2495,8 @@ class HomeCubit extends Cubit<HomeState> {
           getPostApiStatus: ApiStatus.success,
           userPostModel:
               loadMore
-                  ? [...state.userPostModel ?? [], ...newPosts] // append
-                  : newPosts, // fresh load
+                  ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                  : _applyConfirmedFollows(newPosts), // fresh load
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           isLoadingMore: false,
@@ -1750,6 +2505,7 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -1760,8 +2516,14 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void getTravelModeUserPost({bool loadMore = false}) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+  Future<void> getTravelModeUserPost({bool loadMore = false}) async {
+    if (state.userType == UserType.user && state.isTraveledMode &&
+        state.secondaryUserType == UserType.user) {
+      await _getTravelV2(loadMore: loadMore);
+      return;
+    }
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
 
     emit(
       state.copyWith(
@@ -1789,6 +2551,7 @@ class HomeCubit extends Cubit<HomeState> {
                 : state.travelModeLatLong?.longitude,
         cursor: loadMore ? state.nextCursor : null,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
 
       final page = normalizeFeedResponse(response);
 
@@ -1796,6 +2559,10 @@ class HomeCubit extends Cubit<HomeState> {
         emit(
           state.copyWith(
             suggestionPostsModel: page.suggestions,
+            userPostModel: [],
+            isLoadingMore: false,
+            hasMore: false,
+            nextCursor: '',
             getPostApiStatus: ApiStatus.success,
             turnedOnTravelMode: false,
           ),
@@ -1842,8 +2609,8 @@ class HomeCubit extends Cubit<HomeState> {
           getPostApiStatus: ApiStatus.success,
           userPostModel:
               loadMore
-                  ? [...state.userPostModel ?? [], ...newPosts] // append
-                  : newPosts, // fresh load
+                  ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                  : _applyConfirmedFollows(newPosts), // fresh load
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           isLoadingMore: false,
@@ -1852,6 +2619,7 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -1878,11 +2646,17 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
-  void getTravelModeOrganizationPost({
+  Future<void> getTravelModeOrganizationPost({
     String? selectedDate,
     bool loadMore = false,
   }) async {
-    if (loadMore && (!state.hasMore || state.isLoadingMore)) return;
+    if (state.userType == UserType.user && state.isTraveledMode &&
+        state.secondaryUserType == UserType.organization && _v2Category() != null) {
+      await _getTravelV2(loadMore: loadMore);
+      return;
+    }
+    if (loadMore && (!state.hasMore || state.isLoadingMore || state.getPostApiStatus == ApiStatus.loading)) return;
+    final requestGeneration = ++_feedRequestGeneration;
 
     emit(
       state.copyWith(
@@ -1916,6 +2690,7 @@ class HomeCubit extends Cubit<HomeState> {
         cursor: loadMore ? state.nextCursor : null,
         propertyStatus: state.categoryIndex == 6 ? getPropertyStatus() : null,
       );
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
 
       final page = normalizeFeedResponse(response);
 
@@ -1923,6 +2698,10 @@ class HomeCubit extends Cubit<HomeState> {
         emit(
           state.copyWith(
             suggestionPostsModel: page.suggestions,
+            userPostModel: [],
+            isLoadingMore: false,
+            hasMore: false,
+            nextCursor: '',
             getPostApiStatus: ApiStatus.success,
           ),
         );
@@ -1973,8 +2752,8 @@ class HomeCubit extends Cubit<HomeState> {
           getPostApiStatus: ApiStatus.success,
           userPostModel:
               loadMore
-                  ? [...state.userPostModel ?? [], ...newPosts] // append
-                  : newPosts, // fresh load
+                  ? [...state.userPostModel ?? [], ..._applyConfirmedFollows(newPosts)] // append
+                  : _applyConfirmedFollows(newPosts), // fresh load
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
           isLoadingMore: false,
@@ -1983,6 +2762,7 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      if (isClosed || requestGeneration != _feedRequestGeneration) return;
       log(e.getErrorMessage ?? '');
       emit(
         state.copyWith(
@@ -2067,6 +2847,13 @@ class HomeCubit extends Cubit<HomeState> {
 
   /// Explore search page size.
   static const int _searchLimit = 10;
+  int _exploreGeneration = 0;
+  Timer? _exploreDebounce;
+
+  void cancelExploreSearch() {
+    _exploreDebounce?.cancel();
+    ++_exploreGeneration;
+  }
 
   /// Runs the Explore search (works in both normal and travel mode). Call with
   /// [isLoadMore] true from the results list's scroll listener to append the
@@ -2074,12 +2861,15 @@ class HomeCubit extends Cubit<HomeState> {
   /// offset 0 was fetched, so matches beyond the first page were never shown.
   void onSearch({bool isLoadMore = false}) async {
     final query = state.searchController.text.trim();
-    if (query.isEmpty) return;
+    if (query.isEmpty || isClosed) return;
+    if (!isLoadMore) _exploreDebounce?.cancel();
+    final generation = isLoadMore ? _exploreGeneration : ++_exploreGeneration;
 
     if (isLoadMore) {
       // Nothing more, already loading, or the query changed underneath us.
       if (!state.searchHasMore ||
           state.searchLoadingMore ||
+          state.exploreApiStatus == ApiStatus.loading ||
           state.searchQuery != query) {
         return;
       }
@@ -2087,8 +2877,10 @@ class HomeCubit extends Cubit<HomeState> {
     } else {
       emit(
         state.copyWith(
-          getPostApiStatus: ApiStatus.loading,
+          exploreApiStatus: ApiStatus.loading,
+          exploreResult: [],
           searchPage: 0,
+          searchLoadingMore: false,
           searchHasMore: true,
           searchQuery: query,
         ),
@@ -2100,6 +2892,8 @@ class HomeCubit extends Cubit<HomeState> {
         final page = isLoadMore ? state.searchPage + 1 : 0;
         final lat = await SecureStorage.instance.read(AppStrings.lat);
         final long = await SecureStorage.instance.read(AppStrings.long);
+        if (isClosed || generation != _exploreGeneration ||
+            state.searchController.text.trim() != query) return;
         final response = await homeRespository.getExplore(
           name: query,
           offset: page * _searchLimit,
@@ -2124,12 +2918,8 @@ class HomeCubit extends Cubit<HomeState> {
         // or append onto the newer query's results. Clear the load-more spinner
         // flag on the way out so it can't get stuck (a fresh search governs the
         // rest of the state).
-        if (state.searchController.text.trim() != query) {
-          if (isLoadMore && state.searchLoadingMore) {
-            emit(state.copyWith(searchLoadingMore: false));
-          }
-          return;
-        }
+        if (isClosed || generation != _exploreGeneration ||
+            state.searchController.text.trim() != query) return;
         // The search API may return an empty result in different shapes
         // (a bare `[]`, a `{ "data": [] }` wrapper, a message object, or null).
         // Normalize to a list so an empty/no-match response never crashes the
@@ -2194,7 +2984,7 @@ class HomeCubit extends Cubit<HomeState> {
 
         emit(
           state.copyWith(
-            getPostApiStatus: ApiStatus.success,
+            exploreApiStatus: ApiStatus.success,
             exploreResult: combined,
             searchPage: page,
             searchHasMore: hasMore,
@@ -2202,6 +2992,8 @@ class HomeCubit extends Cubit<HomeState> {
           ),
         );
       } catch (e) {
+        if (isClosed || generation != _exploreGeneration ||
+            state.searchController.text.trim() != query) return;
         log(e.getErrorMessage ?? '');
         if (isLoadMore) {
           // Keep the already-loaded results; just stop the footer spinner.
@@ -2209,7 +3001,7 @@ class HomeCubit extends Cubit<HomeState> {
         } else {
           emit(
             state.copyWith(
-              getPostApiStatus: ApiStatus.failed,
+              exploreApiStatus: ApiStatus.failed,
               // Clear results so the empty state shows rather than leaving the
               // previous search's rows visible after a failed/no-result search.
               exploreResult: [],
@@ -2222,8 +3014,25 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void onSearchChanged() {
-    appDeBouncer(() {
-      onSearch();
+    if (isClosed) return;
+    final query = state.searchController.text.trim();
+    if (query.isEmpty) {
+      clearExploreSearch();
+      return;
+    }
+    cancelExploreSearch();
+    final generation = _exploreGeneration;
+    emit(state.copyWith(
+      exploreResult: [],
+      exploreApiStatus: ApiStatus.loading,
+      searchQuery: query,
+      searchPage: 0,
+      searchLoadingMore: false,
+      searchHasMore: false,
+    ));
+    _exploreDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!isClosed && generation == _exploreGeneration &&
+          state.searchController.text.trim() == query) onSearch();
     });
   }
 
@@ -2231,11 +3040,13 @@ class HomeCubit extends Cubit<HomeState> {
   /// every time (the search text + results otherwise persist in the cubit
   /// across navigation).
   void clearExploreSearch() {
+    cancelExploreSearch();
+    if (isClosed) return;
     state.searchController.clear();
     emit(
       state.copyWith(
         exploreResult: [],
-        getPostApiStatus: ApiStatus.int,
+        exploreApiStatus: ApiStatus.int,
         searchPage: 0,
         searchHasMore: false,
         searchLoadingMore: false,
@@ -2244,35 +3055,69 @@ class HomeCubit extends Cubit<HomeState> {
     );
   }
 
-  void followUser({
+  final Set<String> _followPending = {};
+  final Map<String, bool> _confirmedFollows = {};
+
+  String _followKey(String type, String id) => '$type:$id';
+
+  List<CommonPostWidgetDetails> _applyConfirmedFollows(
+    List<CommonPostWidgetDetails> posts,
+  ) => posts.map((post) {
+    final value = _confirmedFollows[_followKey(post.userType, post.userId ?? '')];
+    return value == null ? post : post.copyWith(isFollowed: value);
+  }).toList();
+
+  void syncConfirmedFollow(String id, String type, bool following) {
+    if (isClosed) return;
+    _confirmedFollows[_followKey(type, id)] = following;
+    final detail = state.postById;
+    emit(state.copyWith(
+      userPostModel: _applyConfirmedFollows(state.userPostModel ?? []),
+      postById: detail?.userId == id && detail?.userType == type
+          ? detail?.copyWith(isFollowed: following) : detail,
+    ));
+  }
+
+  Future<void> followUser({
     required String bloggerId,
     required bool isFollow,
     required int index,
     required bool fromPostByIdScreen,
   }) async {
-    if (fromPostByIdScreen) {
-      final updatedPost = state.postById?.copyWith(isFollowed: isFollow);
-      emit(state.copyWith(postById: updatedPost));
-    } else {
-      List<CommonPostWidgetDetails> posts = List.of(state.userPostModel ?? []);
-
-      // Update all posts with the same bloggerId
-      posts =
-          posts.map((post) {
-            if (post.userId == bloggerId) {
-              return post.copyWith(isFollowed: isFollow);
-            }
-            return post;
-          }).toList();
-
-      // Emit the updated state immediately
-      emit(state.copyWith(userPostModel: posts));
-    }
-
+    if (bloggerId.isEmpty || bloggerId == FirebaseAuth.instance.currentUser?.uid) return;
+    final posts = state.userPostModel ?? [];
+    final author = fromPostByIdScreen ? state.postById :
+        (index >= 0 && index < posts.length && posts[index].userId == bloggerId
+            ? posts[index] : posts.where((p) => p.userId == bloggerId).firstOrNull);
+    if (author == null || author.userId != bloggerId) return;
+    final type = author.userType;
+    final key = _followKey(type, bloggerId);
+    if (!_followPending.add(key)) return;
+    final previous = _confirmedFollows[key] ?? author.isFollowed ?? !isFollow;
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    syncConfirmedFollow(bloggerId, type, isFollow);
     try {
-      await homeRespository.followUser(userId: bloggerId, isFollow: isFollow);
+      await homeRespository.followFeedAuthor(
+        userId: bloggerId, isFollow: isFollow, authorType: type,
+      );
+      if (isClosed || viewer != FirebaseAuth.instance.currentUser?.uid) return;
+      if (type == 'user') {
+        ProfileCubit? profile;
+        try { profile = navigatorKey.currentContext?.read<ProfileCubit>(); } catch (_) {}
+        if (profile != null && !profile.isClosed) {
+          unawaited(profile.refreshAfterFeedFollow(bloggerId).catchError((Object error) {
+            debugPrint('[FOLLOW] Profile refresh failed: $error');
+          }));
+        }
+      }
     } catch (e) {
-      log(e.getErrorMessage ?? '');
+      log('Follow request failed: ${e.getErrorMessage ?? e}');
+      if (!isClosed && viewer == FirebaseAuth.instance.currentUser?.uid) {
+        syncConfirmedFollow(bloggerId, type, previous);
+        AppSnackBar.show(text: 'Unable to update following. Please try again.');
+      }
+    } finally {
+      _followPending.remove(key);
     }
   }
 
@@ -2380,7 +3225,11 @@ class HomeCubit extends Cubit<HomeState> {
     try {
       await homeRespository.onSaveUserPost(
         postId: postId,
-        postType: postTypes(),
+        postType: isPostById == true && state.userType == UserType.user
+            ? (state.postById?.userType == 'organization' ? 'organization' : state.postById?.userType == 'blogger' ? 'bloggers' : 'users')
+            : (isPostById != true && index >= 0 && index < (state.userPostModel?.length ?? 0) && state.userPostModel![index].isV2Feed)
+            ? (state.userPostModel?[index].userType == 'organization' ? 'organization' : 'users')
+            : postTypes(),
       );
     } catch (e) {
       log(e.getErrorMessage ?? '');
@@ -2472,25 +3321,25 @@ class HomeCubit extends Cubit<HomeState> {
   /// comment filed a report against the post it sat under. The type now cannot
   /// disagree with the id, and who is reporting is derived here instead of
   /// being passed in from the UI.
-  void reportUser({
+  Future<bool> reportUser({
     required ReportEntityType entityType,
     required String entityId,
     required String reportingReason,
-  }) {
-    if (entityId.isEmpty) {
-      log('Report skipped: no id for ${entityType.value}');
-      return;
-    }
+  }) async {
+    if (entityId.isEmpty || myEntityId.isEmpty) return false;
     try {
-      homeRespository.reportUser(
+      await homeRespository.reportUser(
         entityId: entityId,
         entityType: entityType.value,
         reportingEntity: _reportingEntity,
         reportingEntityId: myEntityId,
         reportingReason: reportingReason,
       );
+      debugPrint('[POST_ACTION] report confirmed');
+      return true;
     } catch (e) {
-      log(e.getErrorMessage ?? '');
+      debugPrint('[POST_ACTION] report failed: ${e.runtimeType}');
+      return false;
     }
   }
 
@@ -2575,6 +3424,7 @@ class HomeCubit extends Cubit<HomeState> {
     CommonPostWidgetDetails? post,
     bool isPostById = false,
   }) async {
+    final commentProfile = commentProfileCubit;
     try {
       await homeRespository.deleteComment(
         commentId: commentId,
@@ -2614,28 +3464,7 @@ class HomeCubit extends Cubit<HomeState> {
               ? post!.postId!
               : (isPostById ? state.postById?.postId ?? '' : '');
 
-      if (isPostById) {
-        final current = state.postById?.commentCount ?? 0;
-        final next = current - removed;
-        final updatedPost = state.postById?.copyWith(
-          commentCount: next < 0 ? 0 : next,
-        );
-        emit(state.copyWith(postById: updatedPost));
-      } else if (targetPostId.isNotEmpty) {
-        final updatedPosts =
-            state.userPostModel?.map((post) {
-              if (post.postId == targetPostId) {
-                final next = (post.commentCount ?? 0) - removed;
-                return post.copyWith(commentCount: next < 0 ? 0 : next);
-              }
-              return post;
-            }).toList();
-        emit(state.copyWith(userPostModel: updatedPosts));
-        navigatorKey.currentContext?.read<ProfileCubit>().updateCommentCount(
-          targetPostId,
-          delta: -removed,
-        );
-      }
+      _syncConfirmedCommentCount(targetPostId, -removed, commentProfile);
     } catch (e) {
       print("Error deleting comment: $e");
     }
@@ -2678,8 +3507,12 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
+  int _orgVerificationGeneration = 0;
+
   /// GET /orgs/get_verified_status — organization accounts (e.g. home feed banner).
   Future<void> fetchOrgVerifiedStatus() async {
+    if (isClosed) return;
+    final generation = ++_orgVerificationGeneration;
     if (state.userType != UserType.organization) {
       emit(
         state.copyWith(
@@ -2689,25 +3522,30 @@ class HomeCubit extends Cubit<HomeState> {
       );
       return;
     }
+    final actor = FirebaseAuth.instance.currentUser?.uid;
+    if (actor == null) return;
+    bool current() => !isClosed &&
+        generation == _orgVerificationGeneration &&
+        state.userType == UserType.organization &&
+        FirebaseAuth.instance.currentUser?.uid == actor;
     emit(state.copyWith(orgVerifiedApiStatus: ApiStatus.loading));
     try {
+      debugPrint('[ORG_VERIFY] GET /orgs/get_verified_status');
       final response = await homeRespository.getOrgVerifiedStatus();
-      final map = response is Map<String, dynamic> ? response : null;
-      final verified = map?['is_verified'] == true;
-      emit(
-        state.copyWith(
-          orgIsVerified: verified,
-          orgVerifiedApiStatus: ApiStatus.success,
-        ),
-      );
+      if (!current()) return;
+      if (response is! Map || response['is_verified'] is! bool) {
+        throw const FormatException('Expected boolean is_verified');
+      }
+      final verified = response['is_verified'] as bool;
+      emit(state.copyWith(
+        orgIsVerified: verified,
+        orgVerifiedApiStatus: ApiStatus.success,
+      ));
+      debugPrint('[ORG_VERIFY] is_verified=$verified');
     } catch (e, st) {
+      if (!current()) return;
       log('fetchOrgVerifiedStatus: $e', stackTrace: st);
-      emit(
-        state.copyWith(
-          orgIsVerified: null,
-          orgVerifiedApiStatus: ApiStatus.failed,
-        ),
-      );
+      emit(state.copyWith(orgVerifiedApiStatus: ApiStatus.failed));
     }
   }
 
@@ -2802,6 +3640,10 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void travelModelLatLong({LatLng? latLong}) async {
+    ++_feedRequestGeneration;
+    _travelSession = null;
+    _travelStage1Done = false;
+    _travelSeen = 0;
     await SecureStorage.instance.write(
       AppStrings.lat,
       latLong?.latitude.toString() ?? '',
@@ -2837,6 +3679,9 @@ class HomeCubit extends Cubit<HomeState> {
                 ? ApiRoute.deleteBlogsPost
                 : ApiRoute.deleteOrgsPost,
       );
+      for (final cached in _feedCache.values) {
+        cached.removeWhere((post) => post.postId == postId);
+      }
       final updatedPosts =
           List<CommonPostWidgetDetails>.of(
             state.userPostModel ?? [],
@@ -2854,7 +3699,7 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void showSendButton() {
-    if (state.commentController.text.isNotEmpty) {
+    if (state.commentController.text.trim().isNotEmpty) {
       emit(state.copyWith(showSendButton: true));
     } else {
       emit(state.copyWith(showSendButton: false));
@@ -2927,6 +3772,7 @@ class HomeCubit extends Cubit<HomeState> {
       }
 
       final snapshot = await baseQuery.limit(_notificationPageSize).get();
+      debugPrint('[NOTIFICATIONS] first page count=${snapshot.docs.length} cache=${snapshot.metadata.isFromCache}');
 
       final notifications =
           snapshot.docs.map((doc) => NotificationModel.fromDoc(doc)).toList();
@@ -2951,6 +3797,7 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      debugPrint('[NOTIFICATIONS] refresh failed: ${e.runtimeType}: $e');
       emit(state.copyWith(notificationApiStatus: ApiStatus.failed));
     }
   }
@@ -2996,6 +3843,7 @@ class HomeCubit extends Cubit<HomeState> {
         ),
       );
     } catch (e) {
+      debugPrint('[NOTIFICATIONS] pagination failed: ${e.runtimeType}: $e');
       // Keep the already-loaded list; just stop the spinner so the user can
       // retry by scrolling again.
       emit(state.copyWith(isLoadingMoreNotifications: false));
@@ -3052,11 +3900,224 @@ class HomeCubit extends Cubit<HomeState> {
     }
   }
 
+  int _detailRequest = 0;
+
+  final Set<String> _detailActionsPending = <String>{};
+
+  void _updateSinglePost(CommonPostWidgetDetails post,
+      CommonPostWidgetDetails Function(CommonPostWidgetDetails) update) {
+    if (isClosed) return;
+    bool matches(CommonPostWidgetDetails item) =>
+        item.postId == post.postId && item.userType == post.userType;
+    for (final cached in _feedCache.values) {
+      for (var i = 0; i < cached.length; i++) {
+        if (matches(cached[i])) cached[i] = update(cached[i]);
+      }
+    }
+    final detail = state.postById;
+    emit(state.copyWith(
+      userPostModel: (state.userPostModel ?? <CommonPostWidgetDetails>[])
+          .map((item) => matches(item) ? update(item) : item).toList(),
+      postById: detail != null && matches(detail) ? update(detail) : detail,
+    ));
+  }
+
+  void syncProfilePostAction(CommonPostWidgetDetails post,
+      {bool like = false, bool save = false}) {
+    _updateSinglePost(post, (item) => item.copyWith(
+      isUserUpVoted: like ? post.isUserUpVoted : item.isUserUpVoted,
+      upVoteCount: like ? post.upVoteCount : item.upVoteCount,
+      isUserSaved: save ? post.isUserSaved : item.isUserSaved,
+    ));
+  }
+
+  void removeConfirmedProfilePost(CommonPostWidgetDetails post, {required bool block}) {
+    if (isClosed) return;
+    bool remove(CommonPostWidgetDetails item) => block
+        ? item.userId == post.userId
+        : item.postId == post.postId && item.userType == post.userType;
+    for (final cached in _feedCache.values) { cached.removeWhere(remove); }
+    final detail = state.postById;
+    emit(state.copyWith(
+      userPostModel: (state.userPostModel ?? <CommonPostWidgetDetails>[])
+          .where((item) => !remove(item)).toList(),
+      postByIdApiStatus: detail != null && remove(detail)
+          ? ApiStatus.failed : state.postByIdApiStatus,
+    ));
+  }
+
+  Future<void> toggleSinglePostLike(String id) async {
+    final post = state.postById;
+    if (post == null || post.postId != id || id.isEmpty) return;
+    final role = state.userType;
+    final type = post.userType;
+    if (!(role == UserType.user && ['user', 'organization', 'blogger'].contains(type)) &&
+        !(role == UserType.organization && type == 'organization') &&
+        !(role == UserType.blogger && type == 'blogger')) return;
+    final key = 'like:$type:$id';
+    if (!_detailActionsPending.add(key)) return;
+    final liked = post.isUserUpVoted != true;
+    final count = post.upVoteCount ?? 0;
+    final next = liked ? count + 1 : (count > 0 ? count - 1 : 0);
+    _updateSinglePost(post, (item) => item.copyWith(isUserUpVoted: liked, upVoteCount: next));
+    try {
+      if (role == UserType.organization) {
+        await homeRespository.upVotedOrgsPost(id, liked);
+      } else if (role == UserType.blogger) {
+        await homeRespository.upVotedBloggerPost(id, liked);
+      } else if (type == 'organization') {
+        await homeRespository.upVotedUserOrgsPost(id, liked);
+      } else if (type == 'blogger') {
+        await homeRespository.upVotedUserBloggerPost(id, liked);
+      } else {
+        await homeRespository.upVotedUserPost(id, liked, liked);
+      }
+    } catch (_) {
+      _updateSinglePost(post, (item) => item.copyWith(isUserUpVoted: !liked, upVoteCount: count));
+      if (!isClosed) AppSnackBar.show(text: 'Unable to update like. Please try again.');
+    } finally {
+      _detailActionsPending.remove(key);
+    }
+  }
+
+  Future<void> toggleSinglePostSave(String id) async {
+    final post = state.postById;
+    if (post == null || post.postId != id || id.isEmpty) return;
+    if (state.userType != UserType.user) return;
+    final key = 'save:${post.userType}:$id';
+    if (!_detailActionsPending.add(key)) return;
+    final saved = post.isUserSaved != true;
+    _updateSinglePost(post, (item) => item.copyWith(isUserSaved: saved));
+    try {
+      if (saved) {
+        final source = post.userType == 'organization' ? 'organization' :
+            post.userType == 'blogger' ? 'bloggers' : 'users';
+        await homeRespository.onSaveUserPost(postId: id, postType: source);
+      } else {
+        await homeRespository.onUnSaveUserPost(postId: id);
+      }
+    } catch (_) {
+      _updateSinglePost(post, (item) => item.copyWith(isUserSaved: !saved));
+      if (!isClosed) AppSnackBar.show(text: 'Unable to update saved post. Please try again.');
+    } finally {
+      _detailActionsPending.remove(key);
+    }
+  }
+
+  // A notification can outlive an account block. Never treat a failed POST
+  // as success unless the authenticated blocked-users list confirms the target.
+  Future<bool> _verifyNotificationBlock(String author, String? type, String viewer) async {
+    try {
+      const limit = 10;
+      // Bounded fallback for the documented offset-capable blocked-users API.
+      for (var page = 0; page < 5; page++) {
+        if (isClosed || FirebaseAuth.instance.currentUser?.uid != viewer) return false;
+        final response = await HomeRespository.dio.get(ApiRoute.blockedUser,
+          queryParams: {'offset': page * limit, 'limit': limit},
+        ).timeout(const Duration(seconds: 8));
+        if (isClosed || FirebaseAuth.instance.currentUser?.uid != viewer) return false;
+        if (response is! List) {
+          debugPrint('[NOTIFICATION_POST] block verification unknown response shape');
+          return false;
+        }
+        final found = response.any((row) => row is Map &&
+            row['entity_id'] == author && row['entity_type'] == type);
+        debugPrint('[NOTIFICATION_POST] block verification page=$page count=${response.length} found=$found');
+        if (found) return true;
+        if (response.length < limit) return false;
+      }
+      debugPrint('[NOTIFICATION_POST] block verification page limit reached');
+    } catch (error) {
+      debugPrint('[NOTIFICATION_POST] block verification unavailable type=${error.runtimeType}');
+    }
+    return false;
+  }
+
+  Future<bool> removeSinglePost(String id, {required bool block}) async {
+    final post = state.postById;
+    if (post == null || post.postId != id || id.isEmpty) {
+      debugPrint('[NOTIFICATION_POST] action skipped: missing or stale post');
+      return false;
+    }
+    final author = post.userId ?? '';
+    if (block ? (author.isEmpty || isMe(author)) : !isMe(author)) {
+      debugPrint('[NOTIFICATION_POST] action skipped: invalid author or ownership');
+      return false;
+    }
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    if (viewer == null || state.userType == null) return false;
+    if (block) {
+      final matching = <CommonPostWidgetDetails>[
+        ...?state.userPostModel,
+        for (final cached in _feedCache.values) ...cached,
+      ].where((item) => item.postId == id && item.userType == post.userType &&
+          (item.userId ?? '').trim().isNotEmpty).toList();
+      final mismatch = matching.any((item) => item.userId?.trim() != author.trim());
+      debugPrint('[NOTIFICATION_POST] author comparison feed_matches=${matching.length} mismatch=$mismatch');
+      if (mismatch) {
+        AppSnackBar.show(text: 'Post author could not be verified. Refresh the post and try again.');
+        return false;
+      }
+    }
+    final key = 'remove:$id';
+    if (!_detailActionsPending.add(key)) return false;
+    try {
+      if (block) {
+        final endpoint = state.userType == UserType.user ? ApiRoute.blockUser :
+            state.userType == UserType.blogger ? ApiRoute.blockBlogUser : ApiRoute.blockOrgsUser;
+        debugPrint('[NOTIFICATION_POST] block request role=${state.userType?.name} target_type=${post.userType} endpoint=${Uri.parse(endpoint).path}');
+        final response = await homeRespository.blockUser(userId: author, apiRoutes: endpoint);
+        debugPrint('[NOTIFICATION_POST] block response received type=${response.runtimeType}');
+      } else {
+        await homeRespository.deletePost(postId: id, apiEndpoint:
+            state.userType == UserType.user ? ApiRoute.deletePost :
+            state.userType == UserType.blogger ? ApiRoute.deleteBlogsPost : ApiRoute.deleteOrgsPost);
+      }
+      if (isClosed || FirebaseAuth.instance.currentUser?.uid != viewer) return false;
+      removeConfirmedProfilePost(post, block: block);
+      debugPrint('[NOTIFICATION_POST] ${block ? 'block' : 'delete'} confirmed type=${post.userType}');
+      return true;
+    } catch (error) {
+      final action = block ? 'block' : 'delete';
+      if (error is ApiException) {
+        if (block && state.userType == UserType.user &&
+            FirebaseAuth.instance.currentUser?.uid == viewer &&
+            (error.statusCode == 500 || error.statusCode == 409)) {
+          final confirmed = await _verifyNotificationBlock(author, post.userType, viewer);
+          if (isClosed || FirebaseAuth.instance.currentUser?.uid != viewer) return false;
+          if (confirmed) {
+            removeConfirmedProfilePost(post, block: true);
+            debugPrint('[NOTIFICATION_POST] block confirmed by blocked-users list type=${post.userType}');
+            return true;
+          }
+        }
+        final message = error.errorMessage ?? '';
+        final knownMessage = ['Some Error in Blocking', 'You cannot Block Yourself', 'User already blocked', 'Already blocked'].contains(message) ? message : 'See server response';
+        debugPrint('[NOTIFICATION_POST] $action failed status=${error.statusCode} reason=$knownMessage');
+        if (!isClosed) AppSnackBar.show(text: block ? 'Unable to block account (${error.statusCode ?? 0}). Please try again.' : 'Unable to delete post. Please try again.');
+      } else {
+        debugPrint('[NOTIFICATION_POST] $action failed type=${error.runtimeType}');
+        if (!isClosed) AppSnackBar.show(text: 'Unable to complete action. Please try again.');
+      }
+      return false;
+    } finally {
+      _detailActionsPending.remove(key);
+    }
+  }
+
   void postDetailsById(String id) async {
+    final request = ++_detailRequest;
     emit(state.copyWith(postByIdApiStatus: ApiStatus.loading));
 
     try {
-      final response = await homeRespository.postDetailsById(
+      final useV2 = state.userType == UserType.user;
+      dynamic response;
+      if (useV2) {
+        response = await homeRespository.getPostDetailsV2(id).timeout(const Duration(seconds: 20));
+      }
+      // The v2 endpoint excludes legacy blogger posts and returns null for a missing post.
+      final legacy = !useV2 || response == null;
+      if (legacy) response = await homeRespository.postDetailsById(
         postId: id,
         apiEndPoint:
             state.userType == UserType.user
@@ -3064,7 +4125,8 @@ class HomeCubit extends Cubit<HomeState> {
                 : state.userType == UserType.blogger
                 ? ApiRoute.postByBlogId
                 : ApiRoute.postByOrgsId,
-      );
+      ).timeout(const Duration(seconds: 20));
+      if (isClosed || request != _detailRequest) return;
 
       if (response is! Map<String, dynamic>) {
         throw Exception("Invalid API response: Expected a map");
@@ -3075,7 +4137,7 @@ class HomeCubit extends Cubit<HomeState> {
 
       // Extract first post
       final post = postById.posts?.firstOrNull;
-      if (post == null) throw Exception("Post not found");
+      if (post == null || post.postId != id) throw Exception("Post not found");
 
       final resolvedPostType = _resolveApiPostType(
         type: post.type,
@@ -3085,6 +4147,29 @@ class HomeCubit extends Cubit<HomeState> {
         organizationId: post.organizationId,
       );
 
+      if (useV2 && legacy && resolvedPostType != 'blogger') {
+        throw const FormatException('Post unavailable through v2');
+      }
+      // Select the author ID by the resolved source, never another entity's ID.
+      final authorId = (resolvedPostType == 'organization' ? post.organizationId :
+          resolvedPostType == 'blogger' ? post.bloggerId : post.userId)?.trim() ?? '';
+      debugPrint('[NOTIFICATION_POST] author mapped type=$resolvedPostType present=${authorId.isNotEmpty}');
+      bool? following = post.userIsFollow;
+      if (useV2 && !legacy && following == null) {
+        for (final card in state.userPostModel ?? <CommonPostWidgetDetails>[]) {
+          if (card.userId == authorId && card.userType == resolvedPostType && card.isFollowed != null) {
+            following = card.isFollowed;
+            break;
+          }
+        }
+        if (resolvedPostType == 'user' && authorId.isNotEmpty && authorId != FirebaseAuth.instance.currentUser?.uid) {
+          try {
+            following = await homeRespository.getDetailUserFollow(authorId).timeout(const Duration(seconds: 8)) ?? following;
+          } catch (_) { debugPrint('[DETAIL] Follow status unavailable'); }
+        }
+      }
+      if (isClosed || request != _detailRequest) return;
+      following = _confirmedFollows[_followKey(resolvedPostType, authorId)] ?? following;
       final CommonPostWidgetDetails userPostModel = CommonPostWidgetDetails(
         fullName: post.fullName ?? post.bloggerName ?? post.organizationName,
         dateTimeAgo: post.datetime?.timeAgo() ?? '',
@@ -3105,7 +4190,7 @@ class HomeCubit extends Cubit<HomeState> {
         lat: post.latitude,
         long: post.longitude,
 
-        userId: post.userId ?? post.bloggerId ?? post.organizationId ?? '',
+        userId: authorId,
         isBloggerPost: post.bloggerHandle != null,
         userType: resolvedPostType,
         postType: post.postType,
@@ -3117,7 +4202,9 @@ class HomeCubit extends Cubit<HomeState> {
         isEmotionalTag: post.emotionalTag != null,
         emotionalTag:
             post.emotionalTag != null ? '${post.emotionalTag}' : null,
-        isFollowed: post.userIsFollow,
+        isFollowed: following,
+        isEdit: post.isEditable,
+        status: post.status,
         isUserPost: state.userType == UserType.user,
         propertyStatus: post.propertyStatus,
         orgIsVerified: post.orgIsVerified,
@@ -3132,15 +4219,19 @@ class HomeCubit extends Cubit<HomeState> {
           // userType, so it has to come from the same resolution. A 'user'
           // post leaves it untouched, as before.
           secondaryUserType:
-              resolvedPostType == 'blogger'
+              useV2 ? state.secondaryUserType : resolvedPostType == 'blogger'
                   ? UserType.blogger
                   : resolvedPostType == 'organization'
                   ? UserType.organization
                   : state.secondaryUserType,
         ),
       );
-      loadCommentsForPost(userPostModel);
+      // PostCommentScreen loads its own comments when opened. Do not race it
+      // with an eager request from the standalone viewer.
+      debugPrint('[NOTIFICATION_POST] detail loaded type=$resolvedPostType');
     } catch (e) {
+      if (isClosed || request != _detailRequest) return;
+      debugPrint("[DETAIL] failed: ${e.runtimeType}");
       emit(state.copyWith(postByIdApiStatus: ApiStatus.failed));
     }
   }
@@ -3178,6 +4269,19 @@ class HomeCubit extends Cubit<HomeState> {
   }
 
   void clearHomeCubit() {
+    _feedCache.clear();
+    _confirmedFollows.clear();
+    ++_commentsRequestId;
+    _commentPostId = null;
+    _travelSession = null;
+    _travelStage1Done = false;
+    _travelSeen = 0;
+    _resetEngagement();
+    ++_detailRequest;
+    ++_feedRequestGeneration;
+    _v2RangeApplied = false;
+    _v2Within10km = false;
+    _stage1Session = null;
     // The next account is a new login session, so it sees the hint again.
     _travelHintShown = false;
     emit(HomeState.init());

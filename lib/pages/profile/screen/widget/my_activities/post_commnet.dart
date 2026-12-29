@@ -113,7 +113,7 @@ class _PostCommentState extends State<PostComment> {
         children: [
           ClipRRect(
             borderRadius: BorderRadiusGeometry.circular(200.radiusMultiplier),
-            child: ImageLoader.cachedNetworkImage(
+            child: ImageLoader.profileAvatar(
               userProfile,
               width: 44.widthMultiplier,
               height: 44.heightMultiplier,

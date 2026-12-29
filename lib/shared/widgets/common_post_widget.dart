@@ -1,3 +1,8 @@
+import 'package:around_you/pages/create_post/screen/organization_compose_screen.dart';
+import 'dart:async';
+import 'package:flutter/rendering.dart';
+import 'package:visibility_detector/visibility_detector.dart';
+import 'package:around_you/pages/home/screen/post_comment.dart';
 import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:around_you/constants/image_path.dart';
 import 'package:around_you/pages/chat/domain/chat_cubit.dart';
@@ -8,6 +13,7 @@ import 'package:around_you/pages/home/domain/home_cubit.dart';
 import 'package:around_you/pages/home/domain/home_state.dart';
 import 'package:around_you/pages/home/screen/report.dart';
 import 'package:around_you/pages/profile/screen/profile.dart';
+import 'package:around_you/pages/profile/domain/profile_cubit.dart';
 
 import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
@@ -18,7 +24,6 @@ import 'package:around_you/shared/video_s.dart';
 import 'package:around_you/shared/widgets/app_crousal_with_indicator.dart';
 
 import 'package:around_you/shared/widgets/buttons/app_clickable.dart';
-import 'package:around_you/shared/widgets/buttons/custom_pop_button.dart';
 import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
 import 'package:around_you/utils/image_loader.dart';
@@ -33,6 +38,9 @@ import 'package:readmore/readmore.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class CommonPostWidgetDetails {
+  final bool isV2Feed;
+  final bool? organizationPropertyFlag;
+  final bool? organizationShowLocation;
   final String? fullName;
   final String? dateTimeAgo;
   final String? caption;
@@ -64,6 +72,8 @@ class CommonPostWidgetDetails {
   final bool? formActivities;
   final String? googleDistance;
   final int? commentCount;
+  final int? views;
+  final int? mapCounts;
   final String? propertyStatus;
   final bool? orgIsVerified;
   final bool? blogIsVerified;
@@ -71,6 +81,9 @@ class CommonPostWidgetDetails {
   final DateTime? offerToTime;
 
   CommonPostWidgetDetails({
+    this.isV2Feed = false,
+    this.organizationPropertyFlag,
+    this.organizationShowLocation,
     this.caption,
     this.dateTimeAgo,
     this.emotionalTag,
@@ -102,6 +115,8 @@ class CommonPostWidgetDetails {
     this.formActivities,
     this.googleDistance,
     this.commentCount,
+    this.views,
+    this.mapCounts,
     this.propertyStatus,
     this.orgIsVerified,
     this.blogIsVerified,
@@ -110,6 +125,9 @@ class CommonPostWidgetDetails {
   });
 
   CommonPostWidgetDetails copyWith({
+    bool? isV2Feed,
+    bool? organizationPropertyFlag,
+    bool? organizationShowLocation,
     String? fullName,
     String? dateTimeAgo,
     String? caption,
@@ -141,6 +159,8 @@ class CommonPostWidgetDetails {
     bool? formActivities,
     String? googleDistance,
     int? commentCount,
+    int? views,
+    int? mapCounts,
     String? propertyStatus,
     bool? orgIsVerified,
     bool? blogIsVerified,
@@ -148,6 +168,9 @@ class CommonPostWidgetDetails {
     DateTime? offerToTime,
   }) {
     return CommonPostWidgetDetails(
+      isV2Feed: isV2Feed ?? this.isV2Feed,
+      organizationPropertyFlag: organizationPropertyFlag ?? this.organizationPropertyFlag,
+      organizationShowLocation: organizationShowLocation ?? this.organizationShowLocation,
       fullName: fullName ?? this.fullName,
       dateTimeAgo: dateTimeAgo ?? this.dateTimeAgo,
       caption: caption ?? this.caption,
@@ -179,6 +202,8 @@ class CommonPostWidgetDetails {
       formActivities: formActivities ?? this.formActivities,
       googleDistance: googleDistance ?? this.googleDistance,
       commentCount: commentCount ?? this.commentCount,
+      views: views ?? this.views,
+      mapCounts: mapCounts ?? this.mapCounts,
       propertyStatus: propertyStatus ?? this.propertyStatus,
       orgIsVerified: orgIsVerified ?? this.orgIsVerified,
       blogIsVerified: blogIsVerified ?? this.blogIsVerified,
@@ -237,6 +262,13 @@ class CommonPostWidget extends StatefulWidget {
   final Function(MediaPreviewController)? videoControllerSetter;
   final bool? hideOptionBlogger;
   final bool? isFromPostByIdScreen;
+  final bool trackEngagementView;
+  /// True only when this card belongs to the All feed.
+  final bool engagementIsAll;
+  final bool containProfileAvatar;
+  final bool hidePostType;
+  /// Compact media and caption layout for the profile post viewer only.
+  final bool compactProfilePreview;
 
   const CommonPostWidget({
     super.key,
@@ -257,6 +289,11 @@ class CommonPostWidget extends StatefulWidget {
     this.videoControllerSetter,
     this.hideOptionBlogger,
     this.isFromPostByIdScreen,
+    this.trackEngagementView = true,
+    this.engagementIsAll = false,
+    this.containProfileAvatar = false,
+    this.hidePostType = false,
+    this.compactProfilePreview = false,
   });
 
   @override
@@ -271,6 +308,91 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
   /// used to queue its own push, so tapping the button a few times stacked
   /// that many chat screens on top of each other.
   bool _openingChat = false;
+
+  // Organizations may only share individual user posts or open their map.
+  // Use the signed-in role, not the viewed profile's role.
+  bool get _restrictedUserPost {
+    final post = widget.commonPostWidgetDetails;
+    return context.read<HomeCubit>().state.userType == UserType.organization &&
+        post?.userType == 'user';
+  }
+  bool _openingMap = false;
+  Timer? _viewTimer;
+  double _visibleFraction = 0;
+  int _visibleTicks = 0;
+  bool _viewRecorded = false;
+
+  bool _isActivePost() {
+    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true) return false;
+    RenderObject? child = context.findRenderObject();
+    while (child != null) {
+      final parent = child.parent;
+      if (parent is RenderIndexedStack) {
+        RenderBox? active = parent.firstChild;
+        for (var i = 0; i < (parent.index ?? -1) && active != null; i++) {
+          active = parent.childAfter(active);
+        }
+        if (parent.index == null || active != child) return false;
+      }
+      child = parent is RenderObject ? parent : null;
+    }
+    return true;
+  }
+
+  void _onPostVisibility(VisibilityInfo info) {
+    if (!mounted || _viewRecorded || !widget.trackEngagementView) return;
+    _visibleFraction = info.visibleFraction;
+    if (_visibleFraction < .5) {
+      _visibleTicks = 0;
+      _viewTimer?.cancel();
+      _viewTimer = null;
+      return;
+    }
+    _viewTimer ??= Timer.periodic(const Duration(milliseconds: 500), (timer) {
+      if (!mounted || _visibleFraction < .5 || !_isActivePost() || _openingComments || _openingMap) {
+        _visibleTicks = 0; return;
+      }
+      if (++_visibleTicks < 5) return;
+      final post = widget.commonPostWidgetDetails;
+      if (post != null) {
+        context.read<HomeCubit>().recordEngagement(
+          post, isAll: widget.engagementIsAll,
+        );
+      }
+      _viewRecorded = true;
+      timer.cancel();
+      _viewTimer = null;
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant CommonPostWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Do not carry partially qualified viewing time into another feed context.
+    if (oldWidget.engagementIsAll != widget.engagementIsAll) {
+      _visibleTicks = 0;
+    }
+    if (oldWidget.commonPostWidgetDetails?.postId !=
+            widget.commonPostWidgetDetails?.postId ||
+        oldWidget.commonPostWidgetDetails?.userType !=
+            widget.commonPostWidgetDetails?.userType) {
+      _feedCarouselController = carousel_slider_controller.CarouselSliderController();
+      videoController = null;
+    }
+    if (oldWidget.commonPostWidgetDetails?.postId != widget.commonPostWidgetDetails?.postId ||
+        oldWidget.trackEngagementView != widget.trackEngagementView) {
+      _viewTimer?.cancel(); _viewTimer = null;
+      _visibleTicks = 0; _visibleFraction = 0; _viewRecorded = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _viewTimer?.cancel();
+    super.dispose();
+  }
+
 
   String? _offerTimelineLabel(HomeState state) {
     // Show only in ORGANIZATION login.
@@ -298,6 +420,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
   }
 
   MediaPreviewController? videoController;
+  var _feedCarouselController = carousel_slider_controller.CarouselSliderController();
 
   static const _emotionalTagEmojis = ['✨', '😞', '😨', '😡', '🤮', '😯', '🙂'];
 
@@ -390,7 +513,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
   bool get _hasCaptionSubTag => _resolveCaptionSubTagStyle() != null;
 
   bool get _hasPlaceNameOnPost =>
-      widget.commonPostWidgetDetails?.placeName?.isNotEmpty == true;
+      widget.commonPostWidgetDetails?.placeName?.trim().isNotEmpty == true;
 
   bool get _isDropMemoryPost {
     final details = widget.commonPostWidgetDetails;
@@ -403,6 +526,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
       return false;
     }
     if (details.isEmotionalTag == true) return true;
+    if (details.isV2Feed) return details.postType == 4;
     if (details.postType == 5) return true;
     final tag = details.emotionalTag;
     return tag != null && tag.isNotEmpty;
@@ -418,9 +542,97 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
     final details = widget.commonPostWidgetDetails;
     if (details == null) return false;
     if (details.status == null) return false;
-    if (details.midea?.isEmpty ?? true) return false;
+    if (!(details.midea?.any((url) => url.trim().isNotEmpty) ?? false)) return false;
     final pt = details.postType;
     return pt == 2 || pt == 3 || pt == 4;
+  }
+
+  // Match the existing backend property_status contract for both roles.
+  // Empty/unknown status values must not add a property badge.
+  String? get _visiblePropertyStatus {
+    final status = widget.commonPostWidgetDetails?.propertyStatus
+        ?.trim().toLowerCase();
+    if (status == 'available' || status == 'rented' || status == 'sold') {
+      return status;
+    }
+    return null;
+  }
+
+  Widget _propertyStatusBadge(String status, bool isDark) {
+    final Color foreground;
+    final Color background;
+    switch (status) {
+      case 'available':
+        foreground = isDark ? const Color(0xFF82DCA3) : const Color(0xFF146C34);
+        background = isDark ? const Color(0xFF173522) : const Color(0xFFE6F5E9);
+        break;
+      case 'rented':
+        foreground = isDark ? const Color(0xFFFFD18A) : const Color(0xFF855509);
+        background = isDark ? const Color(0xFF3B2C17) : const Color(0xFFFFF2D8);
+        break;
+      default: // Sold
+        foreground = isDark ? const Color(0xFFFFA7A7) : const Color(0xFFB3261E);
+        background = isDark ? const Color(0xFF422323) : const Color(0xFFFCE8E6);
+        break;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        _propertyStatusBadgeLabel(status),
+        style: TextStyle(
+          color: foreground,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  // Keep category, property status and time together. Wrap instead of
+  // squeezing long category/timestamp text on a narrow device.
+  Widget _propertyMetadataRow(bool isDark, String status) {
+    final time = widget.commonPostWidgetDetails?.dateTimeAgo?.trim() ?? '';
+    final categoryColor = isDark
+        ? const Color(0xFF82DCA3)
+        : const Color(0xFF237A20);
+    return Wrap(
+      spacing: 7,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (!widget.hidePostType)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.local_offer_outlined, size: 15, color: categoryColor),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  'Property and Rentals',
+                  style: TextStyle(
+                    color: categoryColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        _propertyStatusBadge(status, isDark),
+        if (time.isNotEmpty)
+          Text(
+            '• $time',
+            style: TextStyle(
+              color: isDark ? const Color(0xFFB0B0B0) : const Color(0xFF666666),
+              fontSize: 10,
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _imageStatusBadge() {
@@ -556,20 +768,40 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
     );
   }
 
+  bool _canShowFollow(HomeState state) {
+    final post = widget.commonPostWidgetDetails;
+    if (post == null || post.isEdit == true ||
+        post.userId?.trim().isNotEmpty != true ||
+        widget.hideOption == true || state.userType != UserType.user) {
+      return false;
+    }
+    if (context.read<HomeCubit>().isMe(post.userId) || post.isFollowed == null) return false;
+    return post.isFollowed == true
+        ? widget.onUnFollow != null
+        : widget.onFollow != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkModeOn;
-    return BlocBuilder<HomeCubit, HomeState>(
+    final media = (widget.commonPostWidgetDetails?.midea ?? const <String>[])
+        .where((url) => url.trim().isNotEmpty).toList();
+    final caption = widget.commonPostWidgetDetails?.caption?.trim() ?? '';
+    final captionOnly = media.isEmpty && caption.isNotEmpty;
+    final propertyStatus = _visiblePropertyStatus;
+    final card = BlocBuilder<HomeCubit, HomeState>(
+      buildWhen: (previous, current) =>
+          previous.userType != current.userType ||
+          previous.secondaryUserType != current.secondaryUserType ||
+          previous.deletingPostId != current.deletingPostId ||
+          previous.userProfileModel != current.userProfileModel ||
+          previous.bloggersProfileModel != current.bloggersProfileModel,
       builder: (context, state) {
         return Container(
-          margin: EdgeInsets.symmetric(
-            horizontal: 6.widthMultiplier,
-            vertical: 4.heightMultiplier,
-          ),
-          padding: EdgeInsets.symmetric(vertical: 12.widthMultiplier),
+          margin: EdgeInsets.only(bottom: 8.heightMultiplier),
+          padding: EdgeInsets.symmetric(vertical: 8.heightMultiplier),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.neutral01 : AppColors.neutral09,
-            borderRadius: BorderRadius.circular(16.radiusMultiplier),
+            color: isDark ? const Color(0xFF080808) : AppColors.neutral09,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -579,7 +811,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
+                    Expanded(child: Row(
                       children: [
                         GestureDetector(
                           onTap: () {
@@ -633,36 +865,38 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                               );
                             }
                           },
-                          child: Container(
-                            child:
-                                widget
-                                            .commonPostWidgetDetails
-                                            ?.profile
-                                            ?.isNotEmpty !=
-                                        true
-                                    ? ImageLoader.asset(
-                                      ImagePath.logo,
-                                      width: 36.widthMultiplier,
-                                      height: 36.heightMultiplier,
-                                    )
-                                    : ClipRRect(
-                                      borderRadius: BorderRadius.circular(
-                                        50.heightMultiplier,
-                                      ),
-                                      child: ImageLoader.cachedNetworkImage(
-                                        widget
-                                                .commonPostWidgetDetails
-                                                ?.profile ??
-                                            "",
-                                        width: 36.widthMultiplier,
-                                        height: 36.heightMultiplier,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    ),
+                          child: Builder(
+                            builder: (context) {
+                              final details = widget.commonPostWidgetDetails;
+                              return Container(
+                                width: 36.widthMultiplier,
+                                height: 36.heightMultiplier,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isDark ? const Color(0xFF18351A) : const Color(0xFFE8F5E9),
+                                  border: Border.all(
+                                    color: isDark ? const Color(0xFF456B45) : const Color(0xFFB8DDBA),
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: widget.containProfileAvatar
+                                    ? Padding(
+                                        padding: const EdgeInsets.all(5),
+                                        child: ImageLoader.profileAvatar(
+                                          details?.profile,
+                                          width: 26.widthMultiplier,
+                                          height: 26.widthMultiplier,
+                                          fit: BoxFit.contain,
+                                        ),
+                                      )
+                                    : ImageLoader.profileAvatar(details?.profile, width: 36.widthMultiplier, height: 36.heightMultiplier),
+                              );
+                            },
                           ),
                         ),
                         8.toHorizontalSizedBox,
-                        GestureDetector(
+                        Expanded(child: GestureDetector(
                           onTap: () {
                             // if (widget.commonPostWidgetDetails?.userType ==
                             //     'blogger') {
@@ -752,147 +986,82 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                                       height: 14.widthMultiplier,
                                     ),
                                   ],
+                                  if (_canShowFollow(state)) ...[
+                                    const SizedBox(width: 4),
+                                    const Text('·', style: TextStyle(color: Color(0xFF888888))),
+                                    const SizedBox(width: 4),
+                                    GestureDetector(
+                                      onTap: () {
+                                        widget
+                                                    .commonPostWidgetDetails
+                                                    ?.isFollowed ??
+                                                false
+                                            ? widget.onUnFollow?.call()
+                                            : widget.onFollow?.call();
+                                      },
+                                      child: Text(
+                                        widget
+                                                    .commonPostWidgetDetails
+                                                    ?.isFollowed ??
+                                                false
+                                            ? 'Following'
+                                            : 'Follow',
+                                        style: const TextStyle(
+                                          color: Color(0xFF32B526),
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
-                              Row(
-                                children: [
-                                  Text(
-                                    '@${widget.commonPostWidgetDetails?.userName ?? ''}',
-                                    style: CustomTextStyle.body4R(
-                                      fontSize: 8.textMultiplier,
-                                      color:
-                                          isDark == true
-                                              ? AppColors.neutral09
-                                              : AppColors.neutral02,
-                                    ),
-
-                                    softWrap: true,
-                                    maxLines: 2,
-                                  ),
-                                  2.toHorizontalSizedBox,
-                                  Text(
-                                    widget
-                                            .commonPostWidgetDetails
-                                            ?.dateTimeAgo ??
-                                        '',
-                                    style: CustomTextStyle.body4R(
-                                      fontSize: 8.textMultiplier,
-                                      color: AppColors.neutral05,
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                '@${widget.commonPostWidgetDetails?.userName ?? ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11.textMultiplier,
+                                  color:
+                                      isDark
+                                          ? const Color(0xFFB7BCC4)
+                                          : AppColors.neutral02,
+                                ),
                               ),
                             ],
                           ),
-                        ),
+                        )),
                       ],
-                    ),
+                    )),
                     Row(
                       children: [
-                        if ((widget.commonPostWidgetDetails?.formActivities ??
-                                false) ||
-                            (widget.commonPostWidgetDetails?.userType ==
-                                    'blogger' &&
-                                state.secondaryUserType == UserType.blogger))
-                          GestureDetector(
-                            onTap: () {
-                              widget.commonPostWidgetDetails?.isFollowed ??
-                                      false
-                                  ? widget.onUnFollow?.call()
-                                  : widget.onFollow?.call();
-                            },
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 8.widthMultiplier,
-                                vertical: 4.heightMultiplier,
-                              ),
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  width: 1.widthMultiplier,
-                                  color: Color(0xFFF01922C),
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  12.radiusMultiplier,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    widget
-                                                .commonPostWidgetDetails
-                                                ?.isFollowed ??
-                                            false
-                                        ? "UnFollow"
-                                        : "Follow",
-                                    style: CustomTextStyle.body4M(
-                                      color:
-                                          isDark
-                                              ? AppColors.neutral09
-                                              : AppColors.neutral10,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
                         8.toHorizontalSizedBox,
-                        if (widget.commonPostWidgetDetails?.userType !=
-                                'user' &&
+                        if (widget.commonPostWidgetDetails?.userType ==
+                                'organization' &&
                             state.userType == UserType.user)
                           GestureDetector(
                             onTap: () async {
-                              // Ignore taps while a previous one is still
-                              // resolving, otherwise each queues its own push.
                               if (_openingChat) return;
+                              final post = widget.commonPostWidgetDetails;
+                              final otherUserId = post?.userId?.trim() ?? '';
+                              if (otherUserId.isEmpty || post?.userType != 'organization') return;
                               _openingChat = true;
                               try {
-                                final otherUserId =
-                                    widget.commonPostWidgetDetails?.userId ??
-                                    '';
-                                // Ask before creating the thread: a blocked or
-                                // deleted account shouldn't get a Firestore chat
-                                // doc created for it on tap.
-                                final guard = await context
-                                    .read<ChatCubit>()
-                                    .chatGuardFor(otherUserId);
-                                if (!mounted) return;
-                                if (!guard.allowed) {
-                                  AppSnackBar.show(text: guard.denialMessage);
-                                  return;
-                                }
-                                final chatid = await context
-                                    .read<ChatCubit>()
-                                    .startChat(
-                                      otherUserId,
-                                      widget
-                                              .commonPostWidgetDetails
-                                              ?.userType ??
-                                          '',
-                                    );
-                                if (!mounted) return;
-                                AppRoutes.appRouter.push(
+                                debugPrint('[CHAT] opening organization route');
+                                await AppRoutes.appRouter.push(
                                   Routes.chatDetailsScreen,
                                   extra: ChatDetailsScreenParms(
-                                    chatId: chatid,
-                                    otherUserId:
-                                        widget
-                                            .commonPostWidgetDetails
-                                            ?.userId ??
-                                        '',
-                                    otherUserName:
-                                        widget
-                                            .commonPostWidgetDetails
-                                            ?.fullName ??
-                                        '',
-                                    otherUserPhoto:
-                                        widget
-                                            .commonPostWidgetDetails
-                                            ?.profile ??
-                                        '',
+                                    chatId: '',
+                                    otherUserId: otherUserId,
+                                    otherUserName: post?.fullName ?? '',
+                                    otherUserPhoto: post?.profile ?? '',
+                                    deferredPeerType: 'organization',
                                   ),
                                 );
+                              } catch (e) {
+                                if (mounted) {
+                                  AppSnackBar.show(text: 'Unable to open chat. Please try again.');
+                                }
                               } finally {
                                 _openingChat = false;
                               }
@@ -992,7 +1161,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                         //     ),
                         //   ),
                         // --- END OLD direction/distance chip ---
-                        AppClickable(
+                        if (!_restrictedUserPost) AppClickable(
                           onPressed: () {},
                           child:
                               (state.deletingPostId != null &&
@@ -1014,8 +1183,20 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                                       ),
                                     ),
                                   )
-                                  : CustomPopupMenuButton(
-                                    callback: (dynamic value) {
+                                  : _PremiumPostPopupMenu(
+                                    callback: (dynamic value) async {
+                                      if (_restrictedUserPost) return;
+                                      if (state.userType == UserType.user && (value == 'Block Account' || value == 'Delete Post')) {
+                                        final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+                                          title: Text(value == 'Delete Post' ? 'Delete post?' : 'Block account?'),
+                                          content: Text(value == 'Delete Post' ? 'This will permanently delete your post.' : 'You will no longer see posts from this account.'),
+                                          actions: [
+                                            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+                                            TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(value == 'Delete Post' ? 'Delete' : 'Block')),
+                                          ],
+                                        ));
+                                        if (!mounted || confirmed != true) return;
+                                      }
                                       if (value == 'UnFollow') {
                                         widget.onUnFollow?.call();
                                       }
@@ -1023,7 +1204,14 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                                         widget.onBlock?.call();
                                       }
                                       if (value == "Edit") {
-                                        AppRoutes.appRouter.push(
+                                        if (state.userType == UserType.organization &&
+                                            widget.commonPostWidgetDetails?.userType == 'organization') {
+                                          _editOrganizationPost();
+                                          return;
+                                        }
+                                        final detailCubit = context.read<HomeCubit>();
+                                        final detailId = widget.commonPostWidgetDetails?.postId;
+                                        await AppRoutes.appRouter.push(
                                           Routes.createPost,
                                           extra: ChatScreenParms(
                                             propertyStatus:
@@ -1130,25 +1318,36 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                                                 '',
                                           ),
                                         );
+                                        if (mounted && widget.isFromPostByIdScreen == true &&
+                                            !detailCubit.isClosed && detailId != null &&
+                                            detailCubit.state.postById?.postId == detailId) {
+                                          detailCubit.postDetailsById(detailId);
+                                        }
                                       }
                                       if (value == 'Report') {
+                                        final reportCubit = context.read<HomeCubit>();
                                         showModalBottomSheet(
                                           context: context,
                                           isScrollControlled: true,
+                                          useSafeArea: true,
+                                          clipBehavior: Clip.antiAlias,
+                                          backgroundColor: Theme.of(context).brightness == Brightness.dark ? const Color(0xFF242424) : Colors.white,
                                           shape: const RoundedRectangleBorder(
                                             borderRadius: BorderRadius.vertical(
                                               top: Radius.circular(20),
                                             ),
                                           ),
                                           builder: (context) {
-                                            return ReportOptions(
+                                            return BlocProvider.value(
+                                              value: reportCubit,
+                                              child: ReportOptions(
                                               entityId:
                                                   widget
                                                       .commonPostWidgetDetails
                                                       ?.postId ??
                                                   '',
                                               entityType: ReportEntityType.post,
-                                            );
+                                            ));
                                           },
                                         );
                                       }
@@ -1267,14 +1466,153 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                   ],
                 ),
               ),
+              if (captionOnly)
+                Container(
+                  width: double.infinity,
+                  margin: EdgeInsets.fromLTRB(12.widthMultiplier,
+                      12.heightMultiplier, 12.widthMultiplier, 0),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        color: isDark ? const Color(0xFF32B526) : const Color(0xFF237A20),
+                        width: 3,
+                      ),
+                    ),
+                  ),
+                  child: ReadMoreText(
+                    caption,
+                    trimMode: TrimMode.Line,
+                    trimLines: 6,
+                    trimCollapsedText: ' Show more',
+                    trimExpandedText: '\nShow less',
+                    style: TextStyle(fontSize: 16, height: 1.45,
+                        color: isDark ? AppColors.neutral09 : AppColors.neutral01),
+                    moreStyle: TextStyle(fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFF32B526) : const Color(0xFF237A20)),
+                    lessStyle: TextStyle(fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFF32B526) : const Color(0xFF237A20)),
+                  ),
+                ),
+              if (media.isNotEmpty) ...[
+                8.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.zero,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.zero,
+                    child: Stack(
+                      children: [
+                        AppCrouselWithIndicator(
+                          key: ValueKey((widget.commonPostWidgetDetails?.userType,
+                              widget.commonPostWidgetDetails?.postId)),
+                          padding: EdgeInsets.zero,
+                          hide:
+                              media.length > 1,
+
+                          itemList: [
+                            // 🔹 Backend media
+                            if (media.isNotEmpty) ...[
+                              ...media.map(
+                                (url) => MediaPreview(
+                                  key: ValueKey(url),
+                                  url: url,
+                                  height: null,
+                                  autoPlay: false,
+                                  showController: false,
+                                  onControllerReady: (ctrl) {
+                                    videoController = ctrl;
+                                    widget.videoControllerSetter?.call(ctrl);
+                                  },
+                                ),
+                              ),
+                            ],
+
+                            // // 🔹 Newly selected local files
+                            // ...state.commonPostWidgetDetails!.midea.map(
+                            //   (file) => MediaPreview(url: file.path!, isLocal: true),
+                            // ),
+                          ],
+                          // Carousel viewport height — this is what the media
+                          // actually gets on screen; the MediaPreview heights
+                          // above are constrained by it. Raised from 370 to
+                          // give posts a little more room.
+                          height: MediaQuery.sizeOf(context).width *
+                              (widget.compactProfilePreview ? 1.08 : 1.25),
+                          carouselController: _feedCarouselController,
+                          autoPlay: false,
+                        ),
+                        if (widget.commonPostWidgetDetails?.emergencyType !=
+                            null)
+                          Positioned(
+                            top: 10.widthMultiplier,
+                            left: 10.widthMultiplier,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10.widthMultiplier,
+                                vertical: 6.heightMultiplier,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xCC8B2020),
+                                borderRadius: BorderRadius.circular(
+                                  24.radiusMultiplier,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.warning_rounded,
+                                    size: 10,
+                                    color: AppColors.neutral09,
+                                  ),
+                                  8.toHorizontalSizedBox,
+                                  Text(
+                                    emergencyType(
+                                      widget
+                                              .commonPostWidgetDetails
+                                              ?.emergencyType ??
+                                          0,
+                                    ),
+                                    style: CustomTextStyle.body3M(
+                                      color: AppColors.neutral09,
+                                    ).copyWith(fontSize: 8.textMultiplier),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        if (_hasStatusBadgeOnImage)
+                          Positioned(
+                            top: 10.widthMultiplier,
+                            right: 10.widthMultiplier,
+                            child: _imageStatusBadge(),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+
+              if (!(widget.hideOption ?? false)) ...[
+                12.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16.widthMultiplier),
+                  child: _postInteractionBar(isDark),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                  child: _engagementCounts(isDark),
+                ),
+              ],
               8.toVerticalSizedBox,
               Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16.widthMultiplier),
+                padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    if (widget.commonPostWidgetDetails?.caption?.isNotEmpty ==
-                        true)
+                    if (!captionOnly && caption.isNotEmpty)
                       Expanded(
                         child: ReadMoreText(
                           widget.commonPostWidgetDetails?.caption ?? '',
@@ -1284,18 +1622,22 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                               isDark
                                   ? AppColors.neutral09
                                   : AppColors.neutral01,
-                          trimCollapsedText: 'Show more',
+                          trimCollapsedText: widget.compactProfilePreview
+                              ? '\nShow more' : 'Show more',
                           trimExpandedText: '\nShow less',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: widget.compactProfilePreview ? 14 : 12,
+                            height: widget.compactProfilePreview ? 1.4 : null,
                             color:
                                 isDark
                                     ? AppColors.neutral09
                                     : AppColors.neutral01, // 👈 main text color
                           ),
 
-                          moreStyle:
-                              isDark
+                          moreStyle: widget.compactProfilePreview
+                              ? TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
+                                  color: isDark ? const Color(0xFF32B526) : const Color(0xFF237A20))
+                              : isDark
                                   ? TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -1305,8 +1647,10 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
                                   ),
-                          lessStyle:
-                              isDark
+                          lessStyle: widget.compactProfilePreview
+                              ? TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
+                                  color: isDark ? const Color(0xFF32B526) : const Color(0xFF237A20))
+                              : isDark
                                   ? TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -1343,8 +1687,8 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                             icon = Icons.cancel_outlined;
                           } else {
                             label = 'Awaiting Response';
-                            textColor = const Color(0xFFD4A843);
-                            bgColor = const Color(0xFF2A2A2A);
+                            textColor = isDark ? const Color(0xFFD4A843) : const Color(0xFF795500);
+                            bgColor = isDark ? const Color(0xFF2A2A2A) : const Color(0xFFFFF4D9);
                             icon = Icons.access_time;
                           }
                           return Container(
@@ -1381,6 +1725,78 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                   ],
                 ),
               ),
+              if (_hasPlaceNameOnPost) ...[
+                4.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.location_on_outlined,
+                          size: 15, color: Color(0xFF32B526)),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          widget.commonPostWidgetDetails!.placeName!.trim(),
+                          style: const TextStyle(
+                            color: Color(0xFF32B526),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (propertyStatus != null) ...[
+                4.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                  child: _propertyMetadataRow(isDark, propertyStatus),
+                ),
+              ] else if (!widget.hidePostType &&
+                  _resolvePostTypeHashtag(widget.commonPostWidgetDetails) != null) ...[
+                4.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                  child: _postTypeHashtagRow(
+                    isDark,
+                    _resolvePostTypeHashtag(widget.commonPostWidgetDetails)!,
+                  ),
+                ),
+              ],
+              if (!_restrictedUserPost && !(widget.hideOption ?? false) &&
+                  (widget.commonPostWidgetDetails?.commentCount ?? 0) > 0) ...[
+                4.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                  child: GestureDetector(
+                    onTap: _openPostComments,
+                    child: Text(
+                      (widget.commonPostWidgetDetails?.commentCount ?? 0) == 1
+                          ? 'View 1 comment'
+                          : 'View all ${widget.commonPostWidgetDetails?.commentCount ?? 0} comments',
+                      style: const TextStyle(
+                        color: Color(0xFF888888),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (propertyStatus == null) ...[
+                4.toVerticalSizedBox,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
+                  child: Text(
+                    widget.commonPostWidgetDetails?.dateTimeAgo ?? '',
+                    style: const TextStyle(
+                      color: Color(0xFF777777),
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              ],
               if (_hasCaptionSubTag) ...[
                 6.toVerticalSizedBox,
                 Padding(
@@ -1392,6 +1808,9 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
                 ),
               ],
               BlocBuilder<HomeCubit, HomeState>(
+                buildWhen: (previous, current) =>
+                    previous.userType != current.userType ||
+                    previous.organizationProfileModel != current.organizationProfileModel,
                 builder: (context, state) {
                   final label = _offerTimelineLabel(state);
                   if (label == null) return const SizedBox.shrink();
@@ -1527,281 +1946,61 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
               //   8.toVerticalSizedBox,
               // ],
               // --- END OLD emergency badge ---
-              if (widget.commonPostWidgetDetails?.midea?.isNotEmpty ==
-                  true) ...[
-                8.toVerticalSizedBox,
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12.widthMultiplier),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12.radiusMultiplier),
-                    child: Stack(
-                      children: [
-                        AppCrouselWithIndicator(
-                          padding: EdgeInsets.zero,
-                          hide:
-                              (widget.commonPostWidgetDetails?.midea?.length ??
-                                  0) >
-                              1,
-
-                          itemList: [
-                            // 🔹 Backend media
-                            if ((widget
-                                    .commonPostWidgetDetails
-                                    ?.midea
-                                    ?.isNotEmpty ??
-                                false)) ...[
-                              ...widget.commonPostWidgetDetails!.midea!.map(
-                                (url) => MediaPreview(
-                                  url: url,
-                                  height: 620.heightMultiplier,
-                                  autoPlay: false,
-                                  showController: false,
-                                  topRightBadgeLabel:
-                                      widget
-                                                      .commonPostWidgetDetails
-                                                      ?.propertyStatus !=
-                                                  null &&
-                                              widget
-                                                  .commonPostWidgetDetails!
-                                                  .propertyStatus!
-                                                  .isNotEmpty
-                                          ? _propertyStatusBadgeLabel(
-                                            widget
-                                                .commonPostWidgetDetails!
-                                                .propertyStatus!,
-                                          )
-                                          : null,
-                                  onControllerReady: (ctrl) {
-                                    videoController = ctrl;
-                                    widget.videoControllerSetter?.call(ctrl);
-                                  },
-                                ),
-                              ),
-                            ],
-
-                            // // 🔹 Newly selected local files
-                            // ...state.commonPostWidgetDetails!.midea.map(
-                            //   (file) => MediaPreview(url: file.path!, isLocal: true),
-                            // ),
-                          ],
-                          // Carousel viewport height — this is what the media
-                          // actually gets on screen; the MediaPreview heights
-                          // above are constrained by it. Raised from 370 to
-                          // give posts a little more room.
-                          height: 400,
-                          carouselController:
-                              carousel_slider_controller.CarouselSliderController(),
-                          autoPlay: false,
-                        ),
-                        if (widget.commonPostWidgetDetails?.emergencyType !=
-                            null)
-                          Positioned(
-                            top: 10.widthMultiplier,
-                            left: 10.widthMultiplier,
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 10.widthMultiplier,
-                                vertical: 6.heightMultiplier,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xCC8B2020),
-                                borderRadius: BorderRadius.circular(
-                                  24.radiusMultiplier,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.warning_rounded,
-                                    size: 10,
-                                    color: AppColors.neutral09,
-                                  ),
-                                  8.toHorizontalSizedBox,
-                                  Text(
-                                    emergencyType(
-                                      widget
-                                              .commonPostWidgetDetails
-                                              ?.emergencyType ??
-                                          0,
-                                    ),
-                                    style: CustomTextStyle.body3M(
-                                      color: AppColors.neutral09,
-                                    ).copyWith(fontSize: 8.textMultiplier),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        if (_hasStatusBadgeOnImage)
-                          Positioned(
-                            top: 10.widthMultiplier,
-                            right: 10.widthMultiplier,
-                            child: _imageStatusBadge(),
-                          ),
-                        if (_hasPlaceNameOnPost)
-                          Positioned(
-                            top: 10.widthMultiplier,
-                            right: 10.widthMultiplier,
-                            child: Container(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6.widthMultiplier,
-                                vertical: 2.widthMultiplier,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.neutral01,
-                                borderRadius: BorderRadius.circular(
-                                  8.radiusMultiplier,
-                                ),
-                              ),
-                              child: Text(
-                                widget.commonPostWidgetDetails?.placeName ?? '',
-                                style: CustomTextStyle.body2M(
-                                  color: AppColors.neutral09,
-                                ).copyWith(fontSize: 12.textMultiplier),
-                              ),
-                            ),
-                          ),
-                        if (widget.commonPostWidgetDetails?.lat != null &&
-                            widget.commonPostWidgetDetails?.long != null)
-                          Positioned(
-                            bottom: 10.widthMultiplier,
-                            left: 10.widthMultiplier,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if ((widget
-                                            .commonPostWidgetDetails
-                                            ?.googleDistance ??
-                                        '')
-                                    .isNotEmpty)
-                                  Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10.widthMultiplier,
-                                      vertical: 6.heightMultiplier,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.7,
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        20.radiusMultiplier,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.location_on,
-                                          size: 14,
-                                          color: AppColors.primary01,
-                                        ),
-                                        4.toHorizontalSizedBox,
-                                        Text(
-                                          '${widget.commonPostWidgetDetails?.googleDistance ?? ""} away',
-                                          style: CustomTextStyle.body3R(
-                                            color: AppColors.neutral09,
-                                          ).copyWith(
-                                            fontSize: 11.textMultiplier,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                6.toVerticalSizedBox,
-                                GestureDetector(
-                                  onTap: () {
-                                    openGoogleMaps(
-                                      widget.commonPostWidgetDetails?.lat ??
-                                          0.0,
-                                      widget.commonPostWidgetDetails?.long ??
-                                          0.0,
-                                    );
-                                  },
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 10.widthMultiplier,
-                                      vertical: 6.heightMultiplier,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.7,
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                        20.radiusMultiplier,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.location_on,
-                                          size: 14,
-                                          color: AppColors.primary01,
-                                        ),
-                                        4.toHorizontalSizedBox,
-                                        Text(
-                                          'Open in Maps >',
-                                          style: CustomTextStyle.body3R(
-                                            color: AppColors.neutral09,
-                                          ).copyWith(
-                                            fontSize: 9.textMultiplier,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-
-              if (!(widget.hideOption ?? false)) ...[
-                12.toVerticalSizedBox,
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16.widthMultiplier),
-                  child: _postInteractionBar(isDark),
-                ),
-                if (_resolvePostTypeHashtag(widget.commonPostWidgetDetails) !=
-                    null) ...[
-                  8.toVerticalSizedBox,
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 16.widthMultiplier,
-                    ),
-                    child: _postTypeHashtagRow(
-                      isDark,
-                      _resolvePostTypeHashtag(widget.commonPostWidgetDetails)!,
-                    ),
-                  ),
-                ],
-                8.toVerticalSizedBox,
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16.widthMultiplier),
-                  child: _nearbyResponsesRow(isDark),
-                ),
-              ],
             ],
           ),
         );
       },
     );
+    if (!widget.trackEngagementView) return card;
+    return VisibilityDetector(
+      key: ObjectKey(this), onVisibilityChanged: _onPostVisibility, child: card);
   }
 
-  void _openPostComments() {
-    if (widget.enableRouting == true) {
-      AppRoutes.appRouter.push(
-        Routes.postCommnetScreen,
-        extra: widget.commonPostWidgetDetails,
+  Future<void> _openPostComments() async {
+    final post = widget.commonPostWidgetDetails;
+    if (_restrictedUserPost || widget.enableRouting != true || post == null || _openingComments) return;
+    _openingComments = true;
+    final cubit = context.read<HomeCubit>();
+    final previousProfile = cubit.commentProfileCubit;
+    ProfileCubit? profile;
+    try {
+      profile = context.read<ProfileCubit>();
+    } catch (_) {
+      // Home and standalone post routes need not provide a ProfileCubit.
+    }
+    cubit.commentProfileCubit = profile;
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
+          child: DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.65,
+            minChildSize: 0.25,
+            maxChildSize: 0.96,
+            builder: (context, controller) => ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              child: BlocProvider.value(
+                value: cubit,
+                child: PostCommentScreen(postCommentParms: post, sheetScrollController: controller, isPostById: widget.isFromPostByIdScreen == true),
+              ),
+            ),
+          ),
+        ),
       );
+    } finally {
+      if (identical(cubit.commentProfileCubit, profile)) {
+        cubit.commentProfileCubit = previousProfile;
+      }
+      _openingComments = false;
     }
   }
+
+  bool _openingComments = false;
 
   Widget _postActionIcon(String assetPath, {Color? color, double size = 22}) {
     return ImageLoader.assetSvg(
@@ -1815,63 +2014,99 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
 
   /// Like / comment / share on the left; bookmark pinned right for user posts.
   /// Matches existing callbacks and [sharePost] behavior.
+  Widget _engagementCounts(bool isDark) {
+    final post = widget.commonPostWidgetDetails;
+    if (post == null) return const SizedBox.shrink();
+    final muted = isDark ? const Color(0xFFAAAAAA) : const Color(0xFF666666);
+    final green = isDark ? const Color(0xFF32B526) : const Color(0xFF25851C);
+    final showMaps = _showMapAction &&
+        (post.mapCounts != null || widget.containProfileAvatar);
+    if (post.views == null && !showMaps && !widget.containProfileAvatar) {
+      return const SizedBox.shrink();
+    }
+
+    Widget metric(IconData icon, String label, Color color) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 4),
+        Text(label, style: TextStyle(fontSize: 11, color: color)),
+      ],
+    );
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (post.views != null || widget.containProfileAvatar)
+          metric(Icons.visibility_outlined, '${post.views ?? '—'} views', muted),
+        if (showMaps)
+          metric(Icons.near_me_outlined, '${post.mapCounts ?? '—'} maps opens', green),
+      ],
+    );
+  }
+
   Widget _postInteractionBar(bool isDark) {
     final actionIconColor = isDark ? AppColors.neutral09 : AppColors.neutral01;
-    final actionCountStyle = CustomTextStyle.body3R(
-      color: actionIconColor,
-    ).copyWith(fontSize: 13.textMultiplier, fontWeight: FontWeight.w500);
-    final liked = widget.commonPostWidgetDetails?.isUserUpVoted == true;
+    final liked = widget.isUpvoted ?? (widget.commonPostWidgetDetails?.isUserUpVoted == true);
     final saved = widget.commonPostWidgetDetails?.isUserSaved == true;
 
-    Widget likeAction() => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        widget.onUpvote?.call();
-      },
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 4.widthMultiplier,
-          vertical: 6.heightMultiplier,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _postActionIcon(
+    final likes = widget.upVotedCount ?? widget.commonPostWidgetDetails?.upVoteCount ?? 0;
+    final comments = widget.commonPostWidgetDetails?.commentCount ?? 0;
+    final likeColor = liked ? const Color(0xFFFF4059) : actionIconColor;
+
+    Widget countText(int count, Color color) => Text(
+      '$count',
+      style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
+    );
+
+    Widget likeAction() => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _restrictedUserPost ? null : widget.onUpvote,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            child: _postActionIcon(
               liked ? ImagePath.heartFilled : ImagePath.heartOutline,
               color: liked ? null : actionIconColor,
               size: 22,
             ),
-            6.toHorizontalSizedBox,
-            Text(
-              '${widget.commonPostWidgetDetails?.upVoteCount ?? 0}',
-              style: actionCountStyle,
-            ),
-          ],
+          ),
         ),
-      ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => showModalBottomSheet<void>(
+            context: context,
+            builder: (context) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('$likes ${likes == 1 ? 'like' : 'likes'}',
+                  style: Theme.of(context).textTheme.titleMedium),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+            child: countText(likes, likeColor),
+          ),
+        ),
+      ],
     );
 
     Widget commentAction() => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _openPostComments,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 4.widthMultiplier,
-          vertical: 6.heightMultiplier,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _postActionIcon(
-              ImagePath.chatBox,
-              color: actionIconColor,
-              size: 20,
-            ),
-            6.toHorizontalSizedBox,
-            Text(
-              '${widget.commonPostWidgetDetails?.commentCount ?? 0}',
-              style: actionCountStyle,
-            ),
+            _postActionIcon(ImagePath.chatBox, color: actionIconColor, size: 20),
+            const SizedBox(width: 4),
+            countText(comments, actionIconColor),
           ],
         ),
       ),
@@ -1879,20 +2114,20 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
 
     Widget shareAction() => GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (widget.commonPostWidgetDetails?.midea?.firstOrNull != null) {
-          AppSnackBar.show(
-            text:
-                "Caption copied to clipboard.Paste it while sharing—only the image is auto-shared.",
-            showAtTop: true,
+      onTap: () async {
+        try {
+          await sharePost(
+            caption: widget.commonPostWidgetDetails?.caption ?? '',
+            mediaUrl: null,
+            mediaUrls: widget.commonPostWidgetDetails?.midea ?? const <String>[],
+            appLink:
+                'https://play.google.com/store/apps/details?id=com.arounds.you',
           );
+        } catch (_) {
+          if (mounted) {
+            AppSnackBar.show(text: 'Unable to share post. Please try again.');
+          }
         }
-        sharePost(
-          caption: widget.commonPostWidgetDetails?.caption ?? '',
-          mediaUrl: widget.commonPostWidgetDetails?.midea?.firstOrNull ?? '',
-          appLink:
-              'https://play.google.com/store/apps/details?id=com.arounds.you',
-        );
       },
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -1910,6 +2145,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
     Widget bookmarkAction() => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
+        if (_restrictedUserPost) return;
         if (saved) {
           widget.onUnsave?.call();
         } else {
@@ -1921,25 +2157,59 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
           horizontal: 4.widthMultiplier,
           vertical: 6.heightMultiplier,
         ),
-        child: _postActionIcon(
-          saved ? ImagePath.bookmarkOutline : ImagePath.bookmarkFilled,
+        child: Icon(
+          saved ? Icons.bookmark : Icons.bookmark_border,
           color: actionIconColor,
-          size: 18,
+          size: 18.widthMultiplier,
         ),
       ),
     );
 
-    if (widget.hideOptionBlogger ?? true) {
+    if (_restrictedUserPost || (widget.hideOptionBlogger ?? true)) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          likeAction(),
-          16.toHorizontalSizedBox,
-          commentAction(),
-          16.toHorizontalSizedBox,
+          if (!_restrictedUserPost) ...[
+            likeAction(),
+            const SizedBox(width: 5),
+            commentAction(),
+            const SizedBox(width: 5),
+          ],
           shareAction(),
-          if (widget.commonPostWidgetDetails?.isUserPost ?? false) ...[
+          if (_showMapAction) ...[
             const Spacer(),
+            GestureDetector(
+              onTap: () => openGoogleMaps(
+                widget.commonPostWidgetDetails?.lat,
+                widget.commonPostWidgetDetails?.long,
+              ),
+              behavior: HitTestBehavior.opaque,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 7),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.location_on_outlined,
+                        size: 14, color: Color(0xFF32B526)),
+                    SizedBox(width: 4),
+                    Text(
+                      'Open in Maps',
+                      style: TextStyle(
+                        color: Color(0xFF32B526),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(width: 3),
+                    Icon(Icons.chevron_right,
+                        size: 14, color: Color(0xFF32B526)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (!_restrictedUserPost && (widget.commonPostWidgetDetails?.isUserPost ?? false)) ...[
+            if (!_showMapAction) const Spacer(),
             bookmarkAction(),
           ],
         ],
@@ -2000,13 +2270,17 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
 
     final label = _resolvePostTypeLabel(details);
     if (label == null || label.isEmpty) return null;
-    return _toPostTypeHashtag(label);
+    return label;
   }
 
   String? _resolvePostTypeLabel(CommonPostWidgetDetails details) {
     final raw = details.postType;
     if (raw == null || raw <= 0) return null;
 
+    if (details.isV2Feed && details.userType == 'user') {
+      return const {1: 'Regular', 2: 'Emergency', 3: 'Lost and Found',
+        4: 'Drop A Memory', 5: "What's New"}[raw];
+    }
     final idx = raw - 1;
     List<String> labels;
     if (details.isBloggerPost == true || details.userType == 'blogger') {
@@ -2040,24 +2314,33 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
     return '#$joined';
   }
 
-  Widget _postTypeHashtagRow(bool isDark, String hashtag) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: 10.widthMultiplier,
-          vertical: 4.heightMultiplier,
+  Widget _postTypeHashtagRow(bool isDark, String label) {
+    const displayLabels = <String, String>{
+      'Rentals': 'Property and Rentals',
+      'Real Estate and PG': 'Property and Rentals',
+      'Drop A Memory': 'Memories',
+      'Local Events': 'Events and Activities',
+      'Events and Exhibitions': 'Events and Activities',
+      'Home and Livings': 'Home and Living',
+      'Sports and Outdoor': 'Sports and Outdoors',
+      'Non - Profit and Community': 'Non-Profit and Community',
+    };
+    return Row(
+      children: [
+        const Icon(Icons.local_offer_outlined,
+            size: 15, color: Color(0xFF3DB532)),
+        const SizedBox(width: 5),
+        Expanded(
+          child: Text(
+            displayLabels[label] ?? label,
+            style: const TextStyle(
+              color: Color(0xFF3DB532),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16.radiusMultiplier),
-        ),
-        child: Text(
-          hashtag,
-          style: CustomTextStyle.body3R(
-            color: Color(0XFF05B125),
-          ).copyWith(fontSize: 10.textMultiplier, fontWeight: FontWeight.w500),
-        ),
-      ),
+      ],
     );
   }
 
@@ -2070,8 +2353,8 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
 
     // Posts with media already show "Open in Maps" as an overlay on the media.
     // For posts WITHOUT media but with a location, surface it here beside "View".
-    final bool hasMedia = details?.midea?.isNotEmpty ?? false;
-    final bool hasLatLong = details?.lat != null && details?.long != null;
+    final bool hasMedia = details?.midea?.any((url) => url.trim().isNotEmpty) ?? false;
+    final bool hasLatLong = _showMapAction;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -2092,7 +2375,7 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                openGoogleMaps(details?.lat ?? 0.0, details?.long ?? 0.0);
+                openGoogleMaps(details?.lat, details?.long);
               },
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -2178,17 +2461,65 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
     return list[index];
   }
 
-  Future<void> openGoogleMaps(double lat, double lng) async {
-    final String googleMapsUrl =
-        "https://www.google.com/maps/search/?api=1&query=$lat,$lng";
+  bool _validMapCoordinates(double? lat, double? lng) =>
+      lat != null && lng != null && lat.isFinite && lng.isFinite &&
+      lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 &&
+      !(lat == 0 && lng == 0);
 
-    final Uri uri = Uri.parse(googleMapsUrl);
+  // Only display the Maps action when the post exposes valid coordinates.
+  bool get _showMapAction {
+    final post = widget.commonPostWidgetDetails;
+    return post?.organizationShowLocation != false &&
+        _validMapCoordinates(post?.lat, post?.long);
+  }
 
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      throw 'Could not open the map.';
+  Future<void> openGoogleMaps(double? lat, double? lng) async {
+    if (_openingMap) return;
+    _openingMap = true;
+    final cubit = context.read<HomeCubit>();
+    final post = widget.commonPostWidgetDetails;
+    try {
+      if (!mounted || widget.commonPostWidgetDetails?.postId != post?.postId) return;
+      if (post?.organizationShowLocation == false || !_validMapCoordinates(lat, lng)) return;
+      final uri = Uri.https('www.google.com', '/maps/search/', {
+        'api': '1', 'query': '$lat,$lng',
+      });
+      // Launch directly; canLaunchUrl can return false on Android when
+      // package visibility declarations do not include the map handler.
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        if (post != null && !cubit.isClosed) {
+          cubit.recordEngagement(post, maps: true);
+        }
+      } else if (mounted) {
+        AppSnackBar.show(text: 'Could not open the map.');
+      }
+    } catch (_) {
+      if (mounted) AppSnackBar.show(text: 'Could not load or open the map. Please try again.');
+    } finally {
+      _openingMap = false;
     }
+  }
+
+  Future<void> _editOrganizationPost() async {
+    final post = widget.commonPostWidgetDetails;
+    if (post == null || post.postId?.isNotEmpty != true ||
+        post.organizationPropertyFlag == null) {
+      AppSnackBar.show(text: 'Open the post from the Organization Home dashboard with complete edit details.');
+      return;
+    }
+    final cubit = context.read<HomeCubit>();
+    final owner = cubit.state.organizationProfileModel?.profile?.firstOrNull?.organizationId;
+    if (cubit.state.userType != UserType.organization || owner == null || owner != post.userId) return;
+    final pin = _validMapCoordinates(post.lat, post.long) ? LatLng(post.lat!, post.long!) : null;
+    
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) =>
+      OrganizationComposeScreen(name: post.fullName ?? 'Organization', photo: post.profile,
+        edit: OrganizationComposeEdit(postId: post.postId!,
+          isPropertyPost: post.organizationPropertyFlag!, caption: post.caption ?? '',
+          showLocation: post.organizationShowLocation, media: post.midea ?? const [],
+          propertyStatus: post.propertyStatus, location: pin,
+          fromTime: post.offerFromTime, toTime: post.offerToTime))));
+    if (saved == true && !cubit.isClosed) await cubit.refreshAfterPostEdit();
   }
 
   bool showOption({
@@ -2202,6 +2533,16 @@ class _CommonPostWidgetState extends State<CommonPostWidget> {
     required bool isReport,
     required bool isBlock,
   }) {
+    if (state.userType == UserType.user) {
+      final post = widget.commonPostWidgetDetails;
+      if (post == null || post.postId?.isNotEmpty != true || post.userId?.isNotEmpty != true) return false;
+      final own = context.read<HomeCubit>().isMe(post.userId);
+      if (isEdit) return own && post.userType == 'user';
+      if (isDelete) return own && post.userType == 'user' && widget.deletePost != null;
+      if (isBlock) return !own && widget.onBlock != null;
+      if (isReport) return !own;
+      return false;
+    }
     if (isUser) {
       if (isEdit) {
         return widget.commonPostWidgetDetails?.isEdit == true ||
@@ -2300,5 +2641,118 @@ extension ThemeModeExtension on BuildContext {
       case AdaptiveThemeMode.system:
         return systemDark;
     }
+  }
+}
+
+
+/// Presentation-only menu for posts. Action values stay unchanged so the
+/// existing ownership checks, confirmations and API callbacks are preserved.
+class _PremiumPostPopupMenu extends StatelessWidget {
+  const _PremiumPostPopupMenu({
+    required this.child,
+    required this.list,
+    required this.callback,
+  });
+
+  final Widget child;
+  final List<String> list;
+  final ValueChanged<String> callback;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark ? const Color(0xFF1C1C1C) : Colors.white;
+    final border = isDark ? const Color(0xFF383838) : const Color(0xFFE0E3E0);
+    final foreground = isDark ? const Color(0xFFF4F4F4) : const Color(0xFF202420);
+    final muted = isDark ? const Color(0xFF909090) : const Color(0xFF737A73);
+    final green = isDark ? const Color(0xFF32B526) : const Color(0xFF237A20);
+    final red = isDark ? const Color(0xFFFF5959) : const Color(0xFFB3261E);
+    final amber = isDark ? const Color(0xFFEAB54C) : const Color(0xFF926200);
+
+    // Display Report before Block, while preserving every supplied action.
+    final actions = <String>[
+      ...list.where((action) => action != 'Block Account'),
+      ...list.where((action) => action == 'Block Account'),
+    ];
+
+    PopupMenuItem<String> buildItem(String action) {
+      final IconData icon;
+      final Color iconColor;
+      final String label;
+      switch (action) {
+        case 'Edit':
+          icon = Icons.edit_outlined;
+          iconColor = green;
+          label = 'Edit post';
+          break;
+        case 'Delete Post':
+          icon = Icons.delete_outline_rounded;
+          iconColor = red;
+          label = 'Delete post';
+          break;
+        case 'Report':
+          icon = Icons.flag_outlined;
+          iconColor = amber;
+          label = 'Report post';
+          break;
+        case 'Block Account':
+          icon = Icons.block_rounded;
+          iconColor = red;
+          label = 'Block account';
+          break;
+        default:
+          icon = Icons.more_horiz_rounded;
+          iconColor = muted;
+          label = action;
+      }
+      final destructive = action == 'Delete Post' || action == 'Block Account';
+      return PopupMenuItem<String>(
+        value: action,
+        height: 48,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: iconColor),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: destructive ? red : foreground,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (action == 'Edit')
+              Icon(Icons.chevron_right_rounded, size: 18, color: muted),
+          ],
+        ),
+      );
+    }
+
+    return PopupMenuButton<String>(
+      enabled: actions.isNotEmpty,
+      tooltip: 'Post options',
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 4),
+      constraints: const BoxConstraints(minWidth: 210, maxWidth: 230),
+      color: background,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.black.withOpacity(isDark ? 0.6 : 0.18),
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: border),
+      ),
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        for (var i = 0; i < actions.length; i++) ...[
+          if (i > 0) const PopupMenuDivider(height: 1),
+          buildItem(actions[i]),
+        ],
+      ],
+      onSelected: callback,
+      child: AbsorbPointer(child: child),
+    );
   }
 }

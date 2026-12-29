@@ -1,14 +1,6 @@
-import 'package:around_you/pages/create_post/domain/create_post_cubit.dart';
-import 'package:around_you/pages/home/domain/home_cubit.dart';
-import 'package:around_you/responsive/app_screen_util.dart';
-import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/shared/widgets/common_post_widget.dart';
 
-import 'package:around_you/shared/widgets/dialog/app_dialog.dart';
-import 'package:around_you/style/constants/app_colors.dart';
-import 'package:around_you/style/constants/custom_text_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geocoding/geocoding.dart';
@@ -24,12 +16,12 @@ class TravelMapPopUp extends StatefulWidget {
     required this.initialLatLng,
     required this.searchMessage,
   });
-  static Future<void> show({
+  static Future<LatLng?> show({
     required BuildContext context,
     required LatLng latlang,
     required String searchMessage,
   }) async {
-    await showDialog(
+    return showDialog<LatLng>(
       context: context,
       barrierDismissible: false,
       builder:
@@ -45,8 +37,30 @@ class TravelMapPopUp extends StatefulWidget {
 }
 
 class _TravelMapPopUpState extends State<TravelMapPopUp> {
-  late GoogleMapController _mapController;
+  // In-memory only: resets on a fresh app launch, not on reopening the map.
+  static bool _locationGuideShownThisSession = false;
+  bool _showLocationGuide = false;
+  GoogleMapController? _mapController;
 
+  void _dismissLocationGuide() {
+    if (mounted && _showLocationGuide) {
+      setState(() => _showLocationGuide = false);
+    }
+  }
+
+  void _onMapReady() {
+    if (!mounted) return;
+    setState(() {
+      _mapReady = true;
+      if (!_locationGuideShownThisSession && !_locating && _selectedLatLng == null) {
+        _locationGuideShownThisSession = true;
+        _showLocationGuide = true;
+      }
+    });
+  }
+
+  bool _mapReady = false;
+  bool _locating = false;
   LatLng? _selectedLatLng;
   String? _selectedAddress;
   late final String apiKey;
@@ -55,391 +69,292 @@ class _TravelMapPopUpState extends State<TravelMapPopUp> {
 
   late LatLng _defaultLatLng;
   @override
-  initState() {
+  void initState() {
     super.initState();
     apiKey = dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
-    setState(() {
-      _defaultLatLng = widget.initialLatLng;
-    });
-    // _mapController.animateCamera(
-    //   CameraUpdate.newLatLngZoom(widget.initialLatLng, 15),
-    // );
-    // getCurrentLocation();
+    _defaultLatLng = widget.initialLatLng;
+  }
+
+  bool _validPin(LatLng pin) =>
+      pin.latitude.isFinite && pin.longitude.isFinite &&
+      pin.latitude.abs() <= 90 && pin.longitude.abs() <= 180 &&
+      !(pin.latitude == 0 && pin.longitude == 0);
+
+  void _message(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(text)),
+    );
   }
 
   Future<void> getCurrentLocation() async {
-    Position position = await Geolocator.getCurrentPosition();
-    final placemarks = await placemarkFromCoordinates(
-      position.latitude,
-      position.longitude,
-    );
-    setState(() {
-      _defaultLatLng = LatLng(position.latitude, position.longitude);
-      _selectedLatLng = _defaultLatLng;
-      _selectedAddress =
-          "${placemarks.first.name}, ${placemarks.first.subLocality}, ${placemarks.first.administrativeArea}, ${placemarks.first.locality}";
-    });
-
-    // Optionally move camera to current location
-    _mapController.animateCamera(
-      CameraUpdate.newLatLngZoom(_defaultLatLng, 17),
-    );
-    context.read<HomeCubit>().travelModelLatLong(
-      latLong: _selectedLatLng ?? LatLng(0, 0),
-    );
+    if (_locating) return;
+    _dismissLocationGuide();
+    setState(() => _locating = true);
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (!mounted) return;
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _message('Location permission unavailable. Search or tap the map.');
+        return;
+      }
+      final position = await Geolocator.getCurrentPosition()
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      final pin = LatLng(position.latitude, position.longitude);
+      if (!_validPin(pin)) {
+        _message('Current location unavailable. Select a place on the map.');
+        return;
+      }
+      _moveCameraTo(pin);
+      await _onMapTap(pin);
+    } catch (_) {
+      _message('Unable to fetch GPS location. Search or tap a place instead.');
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
-  void _onMapTap(LatLng position) async {
+  Future<void> _onMapTap(LatLng position) async {
+    if (!mounted || !_validPin(position)) return;
+    _dismissLocationGuide();
+    // Commit the marker immediately; reverse geocoding is only a label.
     setState(() {
       _selectedLatLng = position;
+      _selectedAddress = null;
     });
-
-    final placemarks = await placemarkFromCoordinates(
-      position.latitude,
-      position.longitude,
-    );
-    context.read<CreatePostCubit>().onLocationSelected(
-      _selectedLatLng ?? LatLng(0, 0),
-    );
-
-    if (placemarks.isNotEmpty) {
-      setState(() {
-        _selectedAddress =
-            "${placemarks.first.name}, ${placemarks.first.subLocality}, ${placemarks.first.administrativeArea}, ${placemarks.first.locality}";
-      });
-      context.read<CreatePostCubit>().onLocationSelected(position);
-      context.read<CreatePostCubit>().onPlaceControllerChanged(
-        _selectedAddress ?? '',
+    try {
+      final placemarks = await placemarkFromCoordinates(
+        position.latitude, position.longitude,
       );
+      if (!mounted || _selectedLatLng != position || placemarks.isEmpty) return;
+      final place = placemarks.first;
+      setState(() {
+        _selectedAddress = [place.name, place.subLocality,
+          place.administrativeArea, place.locality]
+            .whereType<String>().where((part) => part.isNotEmpty).join(', ');
+      });
+    } catch (_) {
+      // A label lookup failure must not discard valid selected coordinates.
     }
   }
 
   void _moveCameraTo(LatLng latLng) {
-    _mapController.animateCamera(CameraUpdate.newLatLngZoom(latLng, 17));
-    setState(() {
-      _selectedLatLng = latLng;
-    });
+    if (!mounted) return;
+    setState(() => _selectedLatLng = latLng);
+    _mapController?.animateCamera(CameraUpdate.newLatLngZoom(latLng, 17));
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _mapController?.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkModeOn;
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16.widthMultiplier),
-      child: AppDialog(
-        hideCloseIcon: true,
-        hideHider: true,
-        showDivider: false,
-        borderRadius: 24.radiusMultiplier,
-        backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
-        dialogTitle: "Search Location",
-        titleStyle: CustomTextStyle.heading4M(),
-        child: SizedBox(
-          height: 500.heightMultiplier,
-          width: 600.widthMultiplier,
-          child: Stack(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(24.radiusMultiplier),
-                child: GoogleMap(
-                  myLocationEnabled: true,
-                  // The map's own controls are hidden because they sit in the
-                  // bottom-right corner, on top of the "Fetch my Location" and
-                  // "Okay" buttons. Nothing is lost: the blue location dot stays
-                  // (myLocationEnabled), and "Fetch my Location" already calls
-                  // getCurrentLocation(), which is all the GPS button did.
-                  myLocationButtonEnabled: false,
-                  zoomControlsEnabled: false,
-
-                  initialCameraPosition: CameraPosition(
-                    target: _defaultLatLng,
-                    zoom: 20,
-                  ),
-
-                  onMapCreated: (controller) async {
-                    _mapController = controller;
-
-                    final isDark = context.isDarkModeOn;
-
-                    String style = await DefaultAssetBundle.of(
-                      context,
-                    ).loadString(
-                      isDark
-                          ? "assets/map_styles/dark.json"
-                          : "assets/map_styles/light.json",
-                    );
-
-                    _mapController.setMapStyle(style);
-                  },
-                  markers:
-                      _selectedLatLng != null
-                          ? {
-                            Marker(
-                              markerId: const MarkerId('selected'),
-                              position: _selectedLatLng!,
-                              infoWindow: InfoWindow(
-                                title: _selectedAddress ?? 'Selected',
-                              ),
-                            ),
-                          }
-                          : {},
-                  circles:
-                      _selectedLatLng != null
-                          ? {
-                            Circle(
-                              circleId: const CircleId('selected_radius'),
-                              center: _selectedLatLng!,
-                              radius: 100, // meters = 10 km
-                              // A radius overlay should tint the map, not
-                              // hide it. Dark mode used primary01 (#005610)
-                              // at FULL opacity — an opaque, near-black green
-                              // that swallowed the map beneath it. Light mode
-                              // used the same dark green at 0.1, so faint it
-                              // barely registered.
-                              //
-                              // Dark mode now uses the brighter travel-mode
-                              // green already used by this screen's gradient,
-                              // so it reads against a dark map; light mode
-                              // keeps the dark green but at an opacity you can
-                              // actually see. Both stay translucent.
-                              fillColor:
-                                  isDark
-                                      ? const Color(
-                                        0xff04AF43,
-                                      ).withValues(alpha: 0.30)
-                                      : AppColors.primary01.withValues(
-                                        alpha: 0.22,
-                                      ),
-                              strokeColor: Colors.transparent,
-                            ),
-                          }
-                          : {},
-                  onTap: _onMapTap,
+    final surface = isDark ? const Color(0xFF151719) : Colors.white;
+    final foreground = isDark ? Colors.white : const Color(0xFF172019);
+    final muted = isDark ? const Color(0xFFABB4AD) : const Color(0xFF5D6861);
+    final field = isDark ? const Color(0xFF24282A) : const Color(0xFFF1F4F1);
+    final border = isDark ? const Color(0xFF343B36) : const Color(0xFFDCE5DE);
+    const green = Color(0xFF32B526);
+    final pin = _selectedLatLng;
+    final canConfirm = pin != null && _validPin(pin);
+    return Dialog(
+      backgroundColor: surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: 480,
+        height: MediaQuery.sizeOf(context).height * .80,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(color: green.withValues(alpha: .13), borderRadius: BorderRadius.circular(12)),
+                  child: const Icon(Icons.explore_outlined, color: green, size: 24),
                 ),
-              ),
-              Positioned(
-                top: 24.widthMultiplier,
-                left: 8.widthMultiplier,
-                right: 8.widthMultiplier,
-                child: Material(
-                  elevation: 4,
-                  borderRadius: BorderRadius.circular(32.radiusMultiplier),
-                  shadowColor: Colors.black,
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Explore a location', style: TextStyle(color: foreground, fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text('Choose your Travel Mode destination', style: TextStyle(color: muted, fontSize: 11), maxLines: 2),
+                ])),
+                IconButton(tooltip: 'Close', onPressed: () => Navigator.of(context).pop(), icon: Icon(Icons.close, color: foreground)),
+              ]),
+            ),
+            Expanded(
+              child: Stack(children: [
+                Positioned.fill(child: ColoredBox(
+                  color: field,
+                  child: GoogleMap(
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    initialCameraPosition: CameraPosition(target: _defaultLatLng, zoom: 15),
+                    onMapCreated: (controller) async {
+                      _mapController = controller;
+                      try {
+                        final style = await DefaultAssetBundle.of(context).loadString(isDark ? 'assets/map_styles/dark.json' : 'assets/map_styles/light.json');
+                        if (mounted) await controller.setMapStyle(style);
+                      } catch (_) {
+                        // Keep the default map style if the asset is unavailable.
+                      } finally {
+                        _onMapReady();
+                      }
+                      if (mounted && _selectedLatLng != null) {
+                        controller.animateCamera(CameraUpdate.newLatLngZoom(_selectedLatLng!, 17));
+                      }
+                    },
+                    markers: pin == null ? {} : {Marker(markerId: const MarkerId('selected'), position: pin, infoWindow: InfoWindow(title: _selectedAddress ?? 'Selected destination'))},
+                    onTap: _onMapTap,
+                  ),
+                )),
+                if (!_mapReady)
+                  Positioned.fill(child: IgnorePointer(child: ColoredBox(color: field, child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const CircularProgressIndicator(color: green, strokeWidth: 2),
+                    const SizedBox(height: 12),
+                    Text('Loading map…', style: TextStyle(color: muted)),
+                  ]))))),
+                if (_showLocationGuide)
+                  Positioned(top: 6, right: 6, child: IgnorePointer(
+                    child: Container(
+                      width: 60, height: 60,
+                      decoration: BoxDecoration(
+                        color: green.withValues(alpha: .20),
+                        border: Border.all(color: green, width: 2),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  )),
+                Positioned(top: 12, right: 12, child: Material(
+                  color: surface, elevation: 3, borderRadius: BorderRadius.circular(14),
+                  child: IconButton(
+                    tooltip: 'Fetch My Location',
+                    onPressed: _locating ? null : getCurrentLocation,
+                    icon: _locating ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: green)) : const Icon(Icons.my_location, color: green),
+                  ),
+                )),
+                Positioned(top: 12, left: 12, right: 68, child: Material(
+                  color: surface, elevation: 3, borderRadius: BorderRadius.circular(14),
                   child: GooglePlaceAutoCompleteTextField(
                     textEditingController: _searchController,
-
-                    // getPlaceDetailWithLatLng: (place) {
-                    //   context.read<HomeCubit>().travelModelLatLong(
-                    //     latLong: LatLng(
-                    //       double.tryParse(place.lat ?? '0.0') ?? 0.0,
-                    //       double.tryParse(place.lng ?? '0.0') ?? 0.0,
-                    //     ),
-                    //   );
-                    //   context.read<HomeCubit>().roleBasedAccess(
-                    //     isUserProfileNeedToCall: false,
-                    //   );
-                    //   AppRoutes.appRouter.pop();
-                    // },
-                    itemClick: (Prediction placemarks) {
-                      // setState(() {
-                      //   _selectedAddress =
-                      //       "${placemarks.matchedSubstrings?.firstOrNull.}, ${placemarks.first.subLocality}, ${placemarks.first.administrativeArea}, ${placemarks.first.locality}";
-                      // });
-
-                      _searchController.text = placemarks.description ?? '';
-                      FocusScope.of(context).unfocus();
-                    },
-
                     googleAPIKey: apiKey,
                     isCrossBtnShown: false,
-                    boxDecoration: BoxDecoration(
-                      color: AppColors.neutral09,
-                      borderRadius: BorderRadius.circular(32.radiusMultiplier),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.neutral06,
-                          blurRadius: 1,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
+                    boxDecoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: border)),
                     inputDecoration: InputDecoration(
-                      suffixIcon: Icon(Icons.search),
                       hintText: widget.searchMessage,
-                      filled: true,
-                      fillColor:
-                          isDark ? AppColors.neutral01 : AppColors.neutral09,
-
-                      contentPadding: EdgeInsets.symmetric(
-                        vertical: 0,
-                        horizontal: 16.widthMultiplier,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          32.radiusMultiplier,
-                        ),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          32.radiusMultiplier,
-                        ),
-                        borderSide: BorderSide.none,
-                      ),
-                      hintStyle: const TextStyle(color: Colors.grey),
+                      prefixIcon: Icon(Icons.search, color: muted, size: 20),
+                      hintStyle: TextStyle(color: muted, fontSize: 13),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none,
                     ),
                     debounceTime: 800,
-                    countries: const ["in"],
+                    countries: const ['in'],
                     isLatLngRequired: true,
-
+                    itemClick: (Prediction place) {
+                      if (!mounted) return;
+                      _dismissLocationGuide();
+                      _searchController.text = place.description ?? '';
+                      FocusScope.of(context).unfocus();
+                    },
                     getPlaceDetailWithLatLng: (place) {
+                      if (!mounted) return;
                       final lat = double.tryParse(place.lat ?? '');
                       final lng = double.tryParse(place.lng ?? '');
-                      final name = place.description;
-
-                      if (lat != null && lng != null) {
-                        final latLng = LatLng(lat, lng);
-                        _moveCameraTo(latLng);
-
-                        setState(() {
-                          _selectedAddress = name;
-                        });
-
-                        context.read<HomeCubit>().travelModelLatLong(
-                          latLong: LatLng(
-                            double.tryParse(place.lat ?? '0.0') ?? 0.0,
-                            double.tryParse(place.lng ?? '0.0') ?? 0.0,
-                          ),
-                        );
+                      if (lat != null && lng != null && _validPin(LatLng(lat, lng))) {
+                        _moveCameraTo(LatLng(lat, lng));
+                        setState(() => _selectedAddress = place.description);
+                      } else {
+                        _message('Location unavailable. Tap the map to select a place.');
                       }
-
-                      // itemClick already unfocuses, but this callback runs
-                      // afterwards — the package fetches place details
-                      // asynchronously and rebuilds the field, which puts the
-                      // keyboard straight back up over the map you just moved
-                      // to. Dismiss once the frame has settled, so nothing
-                      // re-focuses behind us. Tapping the field still opens
-                      // the keyboard again as normal.
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        FocusManager.instance.primaryFocus?.unfocus();
-                      });
+                      FocusManager.instance.primaryFocus?.unfocus();
                     },
                   ),
-                ),
-              ),
-
-              Positioned(
-                bottom: 60.widthMultiplier,
-                left: 20.widthMultiplier,
-                right: 20.widthMultiplier,
-                child: GestureDetector(
-                  onTap: () {
-                    getCurrentLocation();
-                  },
-                  child: Container(
-                    margin: EdgeInsets.symmetric(
-                      horizontal: 24.widthMultiplier,
-                    ),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 20.widthMultiplier,
-                      vertical: 12.heightMultiplier,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary01,
-                      borderRadius: BorderRadius.circular(12.radiusMultiplier),
-                      gradient: LinearGradient(
-                        colors: [
-                          Color(0xff002C10),
-                          Color.fromARGB(255, 1, 72, 28),
-                          Color(0xff04AF43),
+                )),
+                if (_showLocationGuide)
+                  Positioned(top: 66, right: 12, left: 12, child: Align(
+                    alignment: Alignment.topRight,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 300),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(right: 16),
+                            child: Icon(Icons.arrow_drop_up, size: 24,
+                              color: Color(0xFF145A27)),
+                          ),
+                          Material(
+                            color: const Color(0xFF145A27),
+                            elevation: 5,
+                            borderRadius: BorderRadius.circular(12),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                              child: Row(children: [
+                                const Icon(Icons.my_location, color: Colors.white, size: 23),
+                                const SizedBox(width: 10),
+                                const Expanded(child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text('Fetch My Location', style: TextStyle(
+                                      color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                                    SizedBox(height: 4),
+                                    Text('Tap the highlighted icon above to fetch your current location.',
+                                      style: TextStyle(color: Colors.white, fontSize: 12)),
+                                  ],
+                                )),
+                                IconButton(
+                                  tooltip: 'Dismiss location guide',
+                                  onPressed: _dismissLocationGuide,
+                                  icon: const Icon(Icons.close, color: Colors.white, size: 20),
+                                ),
+                              ]),
+                            ),
+                          ),
                         ],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.neutral06,
-                          blurRadius: 1,
-                          spreadRadius: 1,
-                        ),
-                      ],
                     ),
-                    child: Center(
-                      child: Text(
-                        'Fetch my Location',
-                        style: CustomTextStyle.outfitBold().copyWith(
-                          color: AppColors.neutral09,
-                          fontSize: 12.textMultiplier,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 16.widthMultiplier,
-                left: 20.widthMultiplier,
-                right: 20.widthMultiplier,
-                child: GestureDetector(
-                  onTap: () {
-                    if (_selectedLatLng == null) {
-                      context.read<HomeCubit>().travelModelLatLong(
-                        latLong: _defaultLatLng,
-                      );
-                    }
-                    context.read<HomeCubit>().roleBasedAccess(
-                      isUserProfileNeedToCall: false,
-                    );
-                    AppRoutes.appRouter.pop();
-                  },
-                  child: Container(
-                    margin: EdgeInsets.symmetric(
-                      horizontal: 24.widthMultiplier,
-                    ),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 20.widthMultiplier,
-                      vertical: 12.heightMultiplier,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary01,
-                      borderRadius: BorderRadius.circular(12.radiusMultiplier),
-                      gradient: LinearGradient(
-                        colors: [
-                          Color(0xff002C10),
-                          Color.fromARGB(255, 1, 72, 28),
-                          Color(0xff04AF43),
-                        ],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.neutral06,
-                          blurRadius: 1,
-                          spreadRadius: 1,
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: Text(
-                        'Okay',
-                        style: CustomTextStyle.outfitBold().copyWith(
-                          color: AppColors.neutral09,
-                          fontSize: 12.textMultiplier,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // if (_selectedLatLng != null)
-              //   Padding(
-              //     padding: const EdgeInsets.all(8.0),
-              //     child: Text(
-              //       'Lat: ${_selectedLatLng!.latitude}, Lng: ${_selectedLatLng!.longitude}\n$_selectedAddress',
-              //       textAlign: TextAlign.center,
-              //     ),
-              //   ),
-            ],
-          ),
+                  )),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Icon(Icons.place_outlined, color: canConfirm ? green : muted, size: 25),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(canConfirm ? 'Selected destination' : 'Choose a destination', style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(canConfirm ? (_selectedAddress?.trim().isNotEmpty == true ? _selectedAddress! : '${pin!.latitude.toStringAsFixed(5)}, ${pin!.longitude.toStringAsFixed(5)}') : 'Search for a place or tap anywhere on the map.', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
+                  ])),
+                ]),
+                const SizedBox(height: 14),
+                SizedBox(width: double.infinity, height: 48, child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: green, foregroundColor: Colors.black, disabledBackgroundColor: field, disabledForegroundColor: muted, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                  onPressed: canConfirm ? () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    Navigator.of(context).pop(pin);
+                  } : null,
+                  icon: const Icon(Icons.explore_outlined, size: 20),
+                  label: const Text('Start exploring', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                )),
+              ]),
+            ),
+          ],
         ),
       ),
     );

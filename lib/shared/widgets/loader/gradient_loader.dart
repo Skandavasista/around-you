@@ -21,7 +21,7 @@ class GradientCircularProgressIndicator extends StatefulWidget {
 
 class _GradientCircularProgressIndicatorState
     extends State<GradientCircularProgressIndicator>
-    with TickerProviderStateMixin {
+    with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
 
   @override
@@ -31,13 +31,11 @@ class _GradientCircularProgressIndicatorState
       vsync: this,
       duration: const Duration(seconds: 1),
     );
-    _animationController.addListener(() => setState(() {}));
     _animationController.repeat();
-    super.initState();
   }
 
   @override
-  dispose() {
+  void dispose() {
     _animationController.dispose();
     super.dispose();
   }

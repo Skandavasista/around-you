@@ -1,14 +1,9 @@
 import 'package:around_you/core/api_client/api_client.dart';
 import 'package:around_you/pages/profile/domain/profile_cubit.dart';
 import 'package:around_you/pages/profile/domain/profile_state.dart';
-import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
-import 'package:around_you/shared/enums/button_size_enum.dart';
 import 'package:around_you/shared/extensions/date_extensions.dart';
-
-import 'package:around_you/shared/models/custom_button_props_model.dart';
 import 'package:around_you/shared/widgets/app_bottom_sheet.dart';
-import 'package:around_you/shared/widgets/buttons/custom_button_widget.dart';
 import 'package:around_you/shared/widgets/common_post_widget.dart';
 import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
@@ -22,6 +17,7 @@ class UnblockBottomSheet extends StatelessWidget {
   final String userName;
   final String id;
   final String userType;
+
   const UnblockBottomSheet({
     super.key,
     required this.fullName,
@@ -30,6 +26,7 @@ class UnblockBottomSheet extends StatelessWidget {
     required this.userName,
     required this.userType,
   });
+
   static void show({
     required String profilePhoto,
     required String fullName,
@@ -39,9 +36,9 @@ class UnblockBottomSheet extends StatelessWidget {
     required bool isDark,
   }) {
     AppBottomSheet.show(
-      backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
+      backgroundColor: isDark ? const Color(0xFF111111) : Colors.white,
       isScrollControlled: true,
-      padding: EdgeInsets.symmetric(horizontal: 20.widthMultiplier),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: UnblockBottomSheet(
         fullName: fullName,
         profilePhoto: profilePhoto,
@@ -55,116 +52,167 @@ class UnblockBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkModeOn;
+    final foreground = isDark ? Colors.white : const Color(0xFF151A17);
+    final muted = isDark ? const Color(0xFFB5B5B5) : const Color(0xFF626B65);
+    final accent = isDark ? const Color(0xFF82DCA3) : AppColors.primary01;
+    final surface = isDark ? const Color(0xFF1D1D1D) : const Color(0xFFF2F5F3);
+    final name = fullName.trim().isNotEmpty ? fullName : userName;
+    final handle = userName.trim().isEmpty
+        ? ''
+        : userName.startsWith('@')
+            ? userName
+            : '@$userName';
+
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            16.toVerticalSizedBox,
-            Text("Unblock the account?", style: CustomTextStyle.body1B()),
-            16.toVerticalSizedBox,
-            Text(
-              "This will be able to view your profile and interact with you again.",
-              style: CustomTextStyle.body2B(color: AppColors.neutral05),
-              textAlign: TextAlign.center,
-            ),
-            Container(
-              margin: EdgeInsets.symmetric(vertical: 16.widthMultiplier),
-              decoration: BoxDecoration(
-                color: AppColors.primary01.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12.radiusMultiplier),
-              ),
-              child: ListTile(
-                leading: ClipRRect(
-                  borderRadius: BorderRadiusGeometry.circular(
-                    200.radiusMultiplier,
+        final loading = state.unblockedApiStatus.isLoading;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 12, bottom: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isDark
+                        ? const Color(0xFF14291C)
+                        : const Color(0xFFE8F4EC),
                   ),
-                  child: ImageLoader.cachedNetworkImage(
-                    profilePhoto,
-                    width: 44.widthMultiplier,
-                    height: 44.heightMultiplier,
-                    fit: BoxFit.fill,
+                  child: Icon(Icons.lock_open_outlined, color: accent, size: 26),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Unblock this account?',
+                  textAlign: TextAlign.center,
+                  style: CustomTextStyle.body1B(color: foreground),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'This account will be able to view your profile and interact with you again.',
+                  textAlign: TextAlign.center,
+                  style: CustomTextStyle.body3R(color: muted)
+                      .copyWith(height: 1.4),
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipOval(
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: ImageLoader.profileAvatar(
+                            profilePhoto,
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name.isEmpty ? 'Unknown account' : name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: CustomTextStyle.body2M(color: foreground)
+                                  .copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            if (handle.isNotEmpty)
+                              Text(
+                                handle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: CustomTextStyle.body3R(color: muted),
+                              ),
+                            if (userType.trim().isNotEmpty)
+                              Text(
+                                userType.capitalize,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: CustomTextStyle.body4R(color: muted),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                title: Text(
-                  fullName,
-                  style: CustomTextStyle.body2M().copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                subtitle: Row(
+                const SizedBox(height: 20),
+                Row(
                   children: [
-                    Text(
-                      userName,
-                      style: CustomTextStyle.body3R(color: AppColors.neutral04),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: loading
+                            ? null
+                            : () {
+                                AppRoutes.appRouter.pop();
+                              },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          foregroundColor: foreground,
+                          side: BorderSide(
+                            color: isDark
+                                ? const Color(0xFF545454)
+                                : const Color(0xFFCDD5D0),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
                     ),
-                    4.toHorizontalSizedBox,
-                    Text(
-                      userType.capitalize,
-                      style: CustomTextStyle.body3M(color: AppColors.neutral01),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        onPressed: loading
+                            ? null
+                            : () async {
+                                context.read<ProfileCubit>().unBlockUser(id);
+                              },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary01,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: surface,
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: loading
+                            ? SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  color: accent,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : const Text(
+                                'Confirm Unblock',
+                                textAlign: TextAlign.center,
+                              ),
+                      ),
                     ),
                   ],
                 ),
-                trailing: Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 12.widthMultiplier,
-                    vertical: 8.heightMultiplier,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.semantic01),
-                    borderRadius: BorderRadius.circular(12.radiusMultiplier),
-                  ),
-                  child: Text(
-                    "Block",
-                    style: CustomTextStyle.body1B(
-                      color: AppColors.semantic01,
-                    ).copyWith(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ),
-
-            Row(
-              children: [
-                Expanded(
-                  child: CustomButtonWidget(
-                    props: CustomButtonPropsModel(
-                      height: 40.heightMultiplier,
-                      text: "Cancel",
-                      onPressed: () async {
-                        AppRoutes.appRouter.pop();
-                      },
-                      buttonSize: ButtonSize.medium,
-                      buttonType: ButtonType.secondary,
-                      textStyle: CustomTextStyle.body1M(
-                        color: AppColors.neutral01,
-                      ),
-                    ),
-                  ),
-                ),
-                16.toHorizontalSizedBox,
-                Expanded(
-                  child: CustomButtonWidget(
-                    props: CustomButtonPropsModel(
-                      height: 40.heightMultiplier,
-                      text: "Confirm Unblock",
-                      isLoading: state.unblockedApiStatus.isLoading,
-                      onPressed: () async {
-                        context.read<ProfileCubit>().unBlockUser(id);
-                      },
-                      buttonSize: ButtonSize.medium,
-                      buttonType: ButtonType.primary,
-                      color: AppColors.primary01,
-                      textStyle: CustomTextStyle.body1M(
-                        color: AppColors.neutral09,
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
-            40.toVerticalSizedBox,
-          ],
+          ),
         );
       },
     );

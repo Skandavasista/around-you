@@ -20,11 +20,13 @@ class ChatDetailsScreenParms {
   final String otherUserId;
   final String otherUserName;
   final String otherUserPhoto;
+  final String? deferredPeerType;
   ChatDetailsScreenParms({
     required this.chatId,
     required this.otherUserId,
     required this.otherUserName,
     required this.otherUserPhoto,
+    this.deferredPeerType,
   });
 }
 
@@ -42,19 +44,68 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
 
   late final ChatCubit chatCubit;
 
+  late String _chatId;
+  bool _preparing = false;
+  String? _setupError;
+  bool _threadStarted = false;
+  bool get _deferred => widget.parms.deferredPeerType != null;
+
   @override
   void initState() {
     super.initState();
     chatCubit = context.read<ChatCubit>();
-    // Set current user online
-    chatCubit.setCurrentUserOnline();
+    _chatId = widget.parms.chatId;
+    if (_deferred) {
+      _preparing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _prepareThread();
+      });
+    } else {
+      _startThread();
+      chatCubit.loadActiveChatGuard(widget.parms.otherUserId);
+    }
+  }
 
-    // Listen to other user's online status
+  void _startThread() {
+    _threadStarted = true;
+    chatCubit.setCurrentUserOnline();
     chatCubit.listenToUserOnlineStatus(widget.parms.otherUserId);
-    chatCubit.listenToMessages(widget.parms.chatId);
-    // S13/S14: the thread can outlive a block or a deleted account, so ask on
-    // entry rather than trusting that it was openable when it was created.
-    chatCubit.loadActiveChatGuard(widget.parms.otherUserId);
+    chatCubit.listenToMessages(_chatId);
+  }
+
+  Future<void> _prepareThread() async {
+    if (!mounted || _threadStarted) return;
+    setState(() { _preparing = true; _setupError = null; });
+    final timer = Stopwatch()..start();
+    final actor = chatCubit.state.currentUserId;
+    try {
+      final guard = await chatCubit.loadActiveChatGuard(widget.parms.otherUserId);
+      if (!mounted) return;
+      if (actor.isEmpty || actor != chatCubit.state.currentUserId) {
+        throw StateError('Chat account changed');
+      }
+      debugPrint('[CHAT] permission elapsed_ms=${timer.elapsedMilliseconds}');
+      if (!guard.allowed) {
+        setState(() { _preparing = false; _setupError = guard.denialMessage; });
+        return;
+      }
+      final id = await chatCubit.startChat(
+        widget.parms.otherUserId, widget.parms.deferredPeerType!,
+      );
+      if (!mounted) return;
+      if (actor != chatCubit.state.currentUserId) throw StateError('Chat account changed');
+      _chatId = id;
+      _startThread();
+      setState(() => _preparing = false);
+      debugPrint('[CHAT] thread ready elapsed_ms=${timer.elapsedMilliseconds}');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _preparing = false;
+        _setupError = 'Unable to open chat. Please try again.';
+      });
+      debugPrint('[CHAT] setup failed elapsed_ms=${timer.elapsedMilliseconds}');
+    }
   }
 
   /// The verdict for THIS thread. activeChatGuard is shared state, so a
@@ -94,7 +145,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
   void dispose() {
     _chatController.dispose();
     WidgetsBinding.instance.removeObserver(this);
-    chatCubit.setCurrentUserOffline();
+    if (_threadStarted) chatCubit.setCurrentUserOffline();
     super.dispose();
   }
 
@@ -210,20 +261,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                   borderRadius: BorderRadiusGeometry.circular(
                     100.radiusMultiplier,
                   ),
-                  child:
-                      (widget.parms.otherUserPhoto.contains('http'))
-                          ? ImageLoader.cachedNetworkImage(
-                            widget.parms.otherUserPhoto,
-                            width: 44.widthMultiplier,
-                            height: 44.heightMultiplier,
-                            fit: BoxFit.fill,
-                          )
-                          : ImageLoader.asset(
-                            ImagePath.sampleChat,
-                            width: 44.widthMultiplier,
-                            height: 44.heightMultiplier,
-                            fit: BoxFit.fill,
-                          ),
+                  child: ImageLoader.profileAvatar(widget.parms.otherUserPhoto, width: 44.widthMultiplier, height: 44.heightMultiplier),
                 ),
                 16.toHorizontalSizedBox,
                 Column(
@@ -233,7 +271,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                       widget.parms.otherUserName,
                       style: CustomTextStyle.body1B(),
                     ),
-                    if (_guardFor(state)?.allowed ?? true)
+                    if (!_preparing && _setupError == null && (_guardFor(state)?.allowed ?? true))
                       Row(
                         children: [
                           Text(
@@ -267,6 +305,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
               // Nothing to block in a thread with yourself, and a deleted
               // account cannot be blocked either — the guard already closes
               // the composer in both cases.
+              if (_preparing || _setupError != null) return const SizedBox.shrink();
               final reason = _guardFor(state)?.reason;
               if (reason == ChatGuardReason.self ||
                   reason == ChatGuardReason.deleted) {
@@ -325,11 +364,31 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
         child: BlocConsumer<ChatCubit, ChatState>(
           listener: (context, state) {
             // Update chat controller when messages change
-            if (state.messagesLoading == ApiStatus.success) {
+            if (_threadStarted && state.messagesLoading == ApiStatus.success) {
               _updateChatController(state.messages);
             }
           },
           builder: (context, state) {
+            if (_preparing) {
+              return Center(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: AppColors.primary01),
+                  const SizedBox(height: 12),
+                  const Text('Opening chat...'),
+                ],
+              ));
+            }
+            if (_setupError != null) {
+              return Center(child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_setupError!, textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  TextButton(onPressed: _prepareThread, child: const Text('Retry')),
+                ]),
+              ));
+            }
             if (state.messagesLoading == ApiStatus.loading) {
               return Center(
                 child: CircularProgressIndicator(color: AppColors.primary01),
@@ -359,7 +418,7 @@ class _ChatDetailScreenState extends State<ChatDetailScreen>
                       : null,
               onMessageSend: (text) {
                 chatCubit.sendMessage(
-                  chatId: widget.parms.chatId,
+                  chatId: _chatId,
                   text: text,
                   otherUserId: widget.parms.otherUserId,
                 );

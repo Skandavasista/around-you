@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/router/routes.dart';
@@ -150,6 +150,7 @@ class MediaPreview extends StatefulWidget {
   final double? right;
   final double? left;
   final bool autoPlay;
+  final bool mutedPreview;
   final Function(MediaPreviewController)? onControllerReady;
 
   /// When set, a badge is shown at top-right on the media (image or video).
@@ -177,6 +178,7 @@ class MediaPreview extends StatefulWidget {
     this.right,
     this.top,
     required this.autoPlay,
+    this.mutedPreview = false,
     this.onControllerReady,
     this.topRightBadgeLabel,
     this.onDelete,
@@ -212,6 +214,7 @@ class _MediaPreviewState extends State<MediaPreview>
   @override
   void initState() {
     super.initState();
+    _muted = widget.mutedPreview;
     _resolveType();
   }
 
@@ -242,6 +245,7 @@ class _MediaPreviewState extends State<MediaPreview>
       }
     }
 
+    if (!mounted) return;
     if (_isVideo) {
       _PlaybackManager.instance.register(this);
       if (widget.onControllerReady != null) {
@@ -306,7 +310,7 @@ class _MediaPreviewState extends State<MediaPreview>
     // has to be told about it.
     await controller.setVolume(_muted ? 0.0 : 1.0);
 
-    controller.addListener(_onVideoControllerUpdate);
+    if (!mounted || _videoController != controller) return;
 
     // Feed posts use a plain VideoPlayer (more reliable on Android GPUs).
     // Chewie is only created when controls are needed (create post, etc.).
@@ -340,16 +344,11 @@ class _MediaPreviewState extends State<MediaPreview>
   /// don't exhaust the device's concurrent-codec limit.
   void _disposeController() {
     if (_videoController == null) return;
-    _videoController?.removeListener(_onVideoControllerUpdate);
     _chewieController?.dispose();
     _chewieController = null;
     _videoController?.dispose();
     _videoController = null;
     _initializing = false;
-    if (mounted) setState(() {});
-  }
-
-  void _onVideoControllerUpdate() {
     if (mounted) setState(() {});
   }
 
@@ -404,7 +403,7 @@ class _MediaPreviewState extends State<MediaPreview>
           child: Center(
             child: size.width > 0 && size.height > 0
                 ? FittedBox(
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                   alignment: Alignment.center,
                   child: SizedBox(
                     width: size.width,
@@ -418,7 +417,10 @@ class _MediaPreviewState extends State<MediaPreview>
                 ),
           ),
         ),
-        _buildFeedControls(vc),
+        ValueListenableBuilder<VideoPlayerValue>(
+          valueListenable: vc,
+          builder: (context, value, child) => _buildFeedControls(vc),
+        ),
       ],
     );
   }
@@ -546,7 +548,6 @@ class _MediaPreviewState extends State<MediaPreview>
   void dispose() {
     _controlsHideTimer?.cancel();
     _PlaybackManager.instance.unregister(this);
-    _videoController?.removeListener(_onVideoControllerUpdate);
     _chewieController?.dispose();
     _videoController?.dispose();
     super.dispose();
@@ -584,7 +585,7 @@ class _MediaPreviewState extends State<MediaPreview>
     super.build(context);
 
     if (!_typeResolved) {
-      return const Center(child: CircularProgressIndicator());
+      return const ColoredBox(color: Colors.black, child: Center(child: CircularProgressIndicator()));
     }
 
     if (_isVideo) {
@@ -694,9 +695,9 @@ class _MediaPreviewState extends State<MediaPreview>
     // letterbox area behind it with a blurred, zoomed copy of the same image so
     // portrait/landscape photos never leave empty bars.
     final double imgWidth = widget.width ?? double.infinity;
-    final double imgHeight = widget.height ?? 450.heightMultiplier;
+    final double? imgHeight = widget.height;
     final ImageProvider imageProvider =
-        widget.isLocal ? FileImage(File(widget.url)) : NetworkImage(widget.url);
+        widget.isLocal ? FileImage(File(widget.url)) : CachedNetworkImageProvider(widget.url);
 
     final Widget imageWidget = SizedBox(
       width: imgWidth,
@@ -704,17 +705,7 @@ class _MediaPreviewState extends State<MediaPreview>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Blurred fill background.
-          ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Image(
-              image: imageProvider,
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-            ),
-          ),
-          // Slight dark scrim so the foreground image stands out.
-          Container(color: Colors.black.withValues(alpha: 0.18)),
+          const ColoredBox(color: Colors.black),
           // The full image, never cropped.
           Image(
             image: imageProvider,

@@ -4,6 +4,68 @@ import 'package:around_you/utils/geo_precision.dart';
 
 class ProfileRepository {
   static final dio = DioUtil();
+
+  Future<Map<String, dynamic>> getReachV2(String period) async {
+    final response = await dio.get(ApiRoute.v2Reach, queryParams: {'period': period});
+    if (response is! Map || response['creators'] is! List || response['you'] is! Map) {
+      throw const FormatException('Invalid reach response');
+    }
+    return Map<String, dynamic>.from(response);
+  }
+
+
+  Future<Map<String, dynamic>> getProfileHeaderV2({String? userId}) async {
+    final response = await dio.get(
+      userId == null ? ApiRoute.v2MyProfileHeader : ApiRoute.v2ProfileHeader,
+      queryParams: userId == null ? {} : {'user_id': userId},
+    );
+    final profiles = response['profile'];
+    if (profiles is! List || profiles.isEmpty || profiles.first is! Map) {
+      throw const FormatException('Invalid profile header response');
+    }
+    return Map<String, dynamic>.from(profiles.first as Map);
+  }
+
+  Future<void> followProfileV2(String userId, bool follow) async {
+    await dio.post(ApiRoute.v2FollowUser, body: {'followed_user_id': userId, 'is_follow': follow});
+  }
+
+  /// Follow or unfollow an organization as the logged-in user.
+  Future<void> followOrganizationV2(
+    String organizationId,
+    bool follow,
+  ) async {
+    await dio.post(
+      ApiRoute.v2FollowOrg,
+      body: {
+        'organization_id': organizationId,
+        'is_follow': follow,
+      },
+    );
+  }
+
+  Future<bool> getLiveNotifyV2() async {
+    final response = await dio.get(ApiRoute.v2LiveNotify);
+    if (response is! Map || response['notify'] is! bool) {
+      throw const FormatException('Invalid notification preference response');
+    }
+    return response['notify'] as bool;
+  }
+
+  Future<bool> setLiveNotifyV2(bool notify) async {
+    final response = await dio.put(ApiRoute.v2LiveNotify, body: {'notify': notify});
+    if (response is! Map || response['notify'] is! bool) {
+      throw const FormatException('Invalid live notification response');
+    }
+    return response['notify'] as bool;
+  }
+
+  Future<List<Map<String, dynamic>>> getFollowingV2(int offset) async {
+    final response = await dio.get(ApiRoute.v2Following, queryParams: {'offset': offset, 'limit': 10});
+    if (response is! List) throw const FormatException('Invalid following response');
+    return response.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
   Future<dynamic> getUserProfile() async {
     final query = {"offset": 0, "limit": 10};
     final response = await dio.get(ApiRoute.userProfile, queryParams: query);
@@ -15,6 +77,11 @@ class ProfileRepository {
     int postType,
     int offset,
   ) async {
+    if (postType == 0) {
+      return dio.get(ApiRoute.v2ProfileStats, queryParams: {
+        'user_id': userId, 'limit': 10, 'offset': offset * 10, 'scroll': false,
+      });
+    }
     final query = {
       "offset": offset * 10,
       "limit": 10,
@@ -63,6 +130,30 @@ class ProfileRepository {
       queryParams: query,
     );
     return response;
+  }
+
+  Future<Map<String, dynamic>> getOrganizationUserProfileStats(
+    String userId,
+    int page, {
+    int limit = 10,
+  }
+  ) async {
+    final response = await dio.get(
+      '${ApiRoute.baseURL}/orgs/user_profile_stats',
+      queryParams: {
+        'user_id': userId,
+        'limit': limit,
+        'offset': page * limit,
+        'scroll': page > 0,
+      },
+    );
+    if (response is! Map || response['posts'] is! List ||
+        (page == 0 && (response['profile'] is! List ||
+            (response['profile'] as List).isEmpty ||
+            (response['profile'] as List).first is! Map))) {
+      throw const FormatException('Invalid organization user profile response');
+    }
+    return Map<String, dynamic>.from(response);
   }
 
   Future<dynamic> getOrganizationUserProfile(
@@ -355,6 +446,18 @@ class ProfileRepository {
     final body = {"post_id": postId};
     final response = await dio.delete(ApiRoute.unSaveUserPost, body: body);
     return response;
+  }
+
+  // Unliking must remove the vote, not submit a downvote.
+  Future<void> setPreviewVote(String postId, String type, bool liked) async {
+    final route = type == 'organization' ? ApiRoute.upVotedUserOrgsPost
+        : type == 'blogger' ? ApiRoute.upVotedUserBlogsPost
+        : ApiRoute.upVotedUserPost;
+    await dio.post(route, body: {
+      'post_id': postId,
+      'is_upvote': liked,
+      'is_user_voted': liked,
+    });
   }
 
   Future<dynamic> upVotedUserPost(

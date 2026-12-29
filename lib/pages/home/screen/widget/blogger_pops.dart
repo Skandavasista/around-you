@@ -254,7 +254,7 @@ class _NearByBloggerPopUpState extends State<NearByBloggerPopUp> {
           10.toHorizontalSizedBox,
           ClipRRect(
             borderRadius: BorderRadius.circular(8.radiusMultiplier),
-            child: ImageLoader.cachedNetworkImage(
+            child: ImageLoader.profileAvatar(
               imagePath,
               width: 32.widthMultiplier,
               height: 32.widthMultiplier,

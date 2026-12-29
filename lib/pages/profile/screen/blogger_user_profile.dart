@@ -130,15 +130,19 @@ class _BloggerUserProfileProfileState extends State<BloggerUserProfileProfile> {
                       ),
                     ),
                   ] else ...[
-                    ...List.generate((state.userPostModel.length ?? 0), (index) {
+                    ...List.generate((state.userPostModel.length ?? 0), (
+                      index,
+                    ) {
                       final post = state.userPostModel[index];
                       return CommonPostWidget(
                         onBlock: () {
-                          context.read<ProfileCubit>().onBlockBloggerProfileUser(
-                            bloggerId: post.userId ?? '',
-                            index: index,
-                            popFromTheScreen: true,
-                          );
+                          context
+                              .read<ProfileCubit>()
+                              .onBlockBloggerProfileUser(
+                                bloggerId: post.userId ?? '',
+                                index: index,
+                                popFromTheScreen: true,
+                              );
                           setState(() {});
                         },
                         hideOptionBlogger: false,
@@ -157,5 +161,4 @@ class _BloggerUserProfileProfileState extends State<BloggerUserProfileProfile> {
       ),
     );
   }
-
 }

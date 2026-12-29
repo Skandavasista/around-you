@@ -6,17 +6,20 @@ import 'dart:developer';
 import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:around_you/app/domain/app_cubit.dart';
 import 'package:around_you/app/domain/app_state.dart';
+import 'package:around_you/app/force_update_gate.dart';
 import 'package:around_you/models/locale.dart';
 import 'package:around_you/pages/home/domain/home_cubit.dart';
 import 'package:around_you/router/app_routes.dart' show AppRoutes, navigatorKey;
 
 import 'package:around_you/style/constants/app_colors.dart';
+import 'package:around_you/utils/snack_bar.dart';
 import 'package:around_you/utils/dependency_injection/blocs/root_bloc_injection.dart';
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -189,11 +192,13 @@ class _AppState extends State<App> {
                         light: ThemeData(
                           scaffoldBackgroundColor: AppColors.neutral09,
                           brightness: Brightness.light,
+                          snackBarTheme: AppSnackBar.theme(Brightness.light),
                           useMaterial3: true,
                         ),
                         dark: ThemeData(
                           scaffoldBackgroundColor: AppColors.neutral01,
                           brightness: Brightness.dark,
+                          snackBarTheme: AppSnackBar.theme(Brightness.dark),
                           useMaterial3: true,
                         ),
                         initial: widget.savedThemeMode ?? state.themeMode,
@@ -201,7 +206,21 @@ class _AppState extends State<App> {
                         builder: (theme, darkTheme) {
                           return MaterialApp.router(
                             builder: (context, child) {
-                              return child!;
+                              // Default for routes without a system-bar-aware AppBar.
+                              // Standard AppBars may override this for their own background.
+                              final isDark = Theme.of(context).brightness == Brightness.dark;
+                              return AnnotatedRegion<SystemUiOverlayStyle>(
+                                value: SystemUiOverlayStyle(
+                                  statusBarColor: Colors.transparent,
+                                  statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                                  statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+                                  systemNavigationBarColor: isDark ? Colors.black : Colors.white,
+                                  systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+                                ),
+                                child: ForceUpdateGate(
+                                  child: child ?? const SizedBox.shrink(),
+                                ),
+                              );
                             },
                             title: 'Around you',
                             color: AppColors.neutral09,

@@ -1183,20 +1183,13 @@ class OnboardingCubit extends Cubit<OnboardingState> {
       );
       return;
     }
-    if (state.companyTypeIndex < 0) {
-      AppSnackBar.show(text: 'Please select your organization type.');
+    // Every organization uses its registered location for normal posts.
+    if (state.orgSelectedLocation == null ||
+        state.orgPlaceController.value.text.trim().isEmpty) {
+      AppSnackBar.show(
+        text: 'Please search and select your organization location.',
+      );
       return;
-    }
-    final isRealEstateAndPg =
-        state.companyType.value == kOrganizationTypeRealEstateAndPg;
-    if (!isRealEstateAndPg) {
-      if (state.orgSelectedLocation == null ||
-          state.orgPlaceController.value.text.trim().isEmpty) {
-        AppSnackBar.show(
-          text: 'Please search and select your organization location.',
-        );
-        return;
-      }
     }
     // The field caps typing at 10 digits, but nothing stopped an empty
     // or part-typed number being submitted.
@@ -1249,20 +1242,13 @@ class OnboardingCubit extends Cubit<OnboardingState> {
       final double? latitude;
       final double? longitude;
       final String? placeName;
-      // if (isRealEstateAndPg) {
-      //   latitude = null;
-      //   longitude = null;
-      //   placeName = null;
-      // } else {
       final selected = state.orgSelectedLocation!;
       latitude = selected.latitude;
       longitude = selected.longitude;
       placeName = state.orgPlaceController.value.text.trim();
-      // }
       await onboardingRepository.createCompanyProfile(
         bio: state.companyBio.value.text.trim(),
         name: state.companyName.value.text.trim(),
-        type: state.companyTypeIndex + 1,
         fcmToken: token ?? '',
         handle: state.companyHandle.value.text.trim(),
         email: state.companyEmail.value.text.trim(),

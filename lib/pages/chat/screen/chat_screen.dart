@@ -34,18 +34,10 @@ class _ChatScreenState extends State<ChatScreen> {
     });
     chatCubit = context.read<ChatCubit>();
 
+    chatCubit.onTabIndex(userTypes == UserType.organization ? 0 : 2);
     chatCubit.listenChats();
     chatCubit.listenOnlineUsers();
     chatCubit.listenRequests();
-    if (userTypes == UserType.user) {
-      chatCubit.onTabIndex(1);
-    }
-    if (userTypes == UserType.blogger) {
-      chatCubit.onTabIndex(1);
-    }
-    if (userTypes == UserType.organization) {
-      chatCubit.onTabIndex(2);
-    }
   }
 
   @override
@@ -85,6 +77,9 @@ class _ChatScreenState extends State<ChatScreen> {
         top: false,
         child: BlocBuilder<ChatCubit, ChatState>(
           builder: (context, state) {
+            final visibleChats = state.chatDetails.where((chat) =>
+                (chat['status'] == 'accepted' || chat['status'] == 'pending') &&
+                chat['userType'] == userType(state.tabIndex)).toList();
             return SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,21 +105,6 @@ class _ChatScreenState extends State<ChatScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        if (userTypes == UserType.blogger ||
-                            userTypes == UserType.user)
-                          Expanded(
-                            child: typeOsChatWidget(
-                              title:
-                                  userTypes == UserType.blogger
-                                      ? "User"
-                                      : "Bloggers",
-                              isSelected: state.tabIndex == 1,
-                              context: context,
-                              index: 1,
-                              controller: chatCubit,
-                              isDartMode: isDark,
-                            ),
-                          ),
                         if (userTypes == UserType.organization ||
                             userTypes == UserType.user)
                           Expanded(
@@ -133,9 +113,9 @@ class _ChatScreenState extends State<ChatScreen> {
                                   userTypes == UserType.organization
                                       ? "User"
                                       : "Organization",
-                              isSelected: state.tabIndex == 2,
+                              isSelected: true,
                               context: context,
-                              index: 2,
+                              index: userTypes == UserType.organization ? 0 : 2,
                               controller: chatCubit,
                               isDartMode: isDark,
                             ),
@@ -345,7 +325,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ),
                     ),
                   ),
-                  if (state.chatDetails.isEmpty) ...[
+                  if (visibleChats.isEmpty) ...[
                     Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 100.heightMultiplier,
@@ -358,33 +338,33 @@ class _ChatScreenState extends State<ChatScreen> {
                     ListView.builder(
                       shrinkWrap: true,
                       physics: NeverScrollableScrollPhysics(),
-                      itemCount: state.chatDetails.length,
+                      itemCount: visibleChats.length,
                       itemBuilder: (context, index) {
-                        if ((state.chatDetails[index]['status'] == 'accepted' ||
-                                state.chatDetails[index]['status'] ==
+                        if ((visibleChats[index]['status'] == 'accepted' ||
+                                visibleChats[index]['status'] ==
                                     'pending') &&
-                            state.chatDetails[index]['userType'] ==
+                            visibleChats[index]['userType'] ==
                                 userType(state.tabIndex)) {
                           return ChatCard(
-                            lastMessage: state.chatDetails[index]['lastMessage'],
+                            lastMessage: visibleChats[index]['lastMessage'],
                             lastTime:
-                                (state.chatDetails[index]['lastTimestamp']
+                                (visibleChats[index]['lastTimestamp']
                                         as Timestamp)
                                     .toDate()
                                     .toHHMM,
                             lastDate:
-                                (state.chatDetails[index]['lastTimestamp']
+                                (visibleChats[index]['lastTimestamp']
                                         as Timestamp)
                                     .toDate()
                                     .toDDMMM,
 
-                            userName: state.chatDetails[index]['otherUserName'],
-                            image: state.chatDetails[index]['otherUserPhoto'],
-                            unReadCount: state.chatDetails[index]['unreadCount'],
-                            chatId: state.chatDetails[index]['chatId'],
-                            userId: state.chatDetails[index]['otherUserId'],
+                            userName: visibleChats[index]['otherUserName'],
+                            image: visibleChats[index]['otherUserPhoto'],
+                            unReadCount: visibleChats[index]['unreadCount'],
+                            chatId: visibleChats[index]['chatId'],
+                            userId: visibleChats[index]['otherUserId'],
                             guard:
-                                state.chatGuard[state.chatDetails[index]['otherUserId']],
+                                state.chatGuard[visibleChats[index]['otherUserId']],
                           );
                         }
                         return SizedBox();
@@ -460,8 +440,6 @@ class _ChatScreenState extends State<ChatScreen> {
     switch (index) {
       case 0:
         return 'user';
-      case 1:
-        return 'blogger';
       case 2:
         return 'organization';
       default:

@@ -29,7 +29,7 @@ class OrganizationUserUpperCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(
                           100.radiusMultiplier,
                         ),
-                        child: ImageLoader.cachedNetworkImage(
+                        child: ImageLoader.profileAvatar(
                           state
                                   .organizationUserProfileModel
                                   ?.profile

@@ -64,6 +64,163 @@ class ProfileCubit extends Cubit<ProfileState> {
   final ImagePicker _picker = ImagePicker();
   final CreatePostRepository createPostRepository = CreatePostRepository();
   final OnboardingRepository onboardingRepository = OnboardingRepository();
+  int _headerRequest = 0;
+  String? _headerViewerId;
+  String? _headerTargetKey;
+  bool _profileActionPending = false;
+
+  Future<void> toggleProfileFollowV2() async {
+    if (navigatorKey.currentContext?.read<HomeCubit>().state.userType != UserType.user) return;
+    final id = state.v2Header['user_id'];
+    final following = state.v2Header['is_following'];
+    if (_profileActionPending || id is! String || following is! bool || id == FirebaseAuth.instance.currentUser?.uid) return;
+    final request = _headerRequest;
+    final previous = Map<String, dynamic>.from(state.v2Header);
+    final updated = Map<String, dynamic>.from(previous);
+    updated['is_following'] = !following;
+    final count = previous['followers'];
+    if (count is num) {
+      updated['followers'] = (count.toInt() + (following ? -1 : 1)).clamp(0, 2147483647).toInt();
+    }
+    _profileActionPending = true;
+    emit(state.copyWith(v2Header: updated, v2HeaderStatus: ApiStatus.success));
+    try {
+      await profileRepository.followProfileV2(id, !following);
+      if (!isClosed) {
+        try { navigatorKey.currentContext?.read<HomeCubit>().syncConfirmedFollow(id, 'user', !following); } catch (_) {}
+      }
+    } catch (_) {
+      if (!isClosed && request == _headerRequest) {
+        emit(state.copyWith(v2Header: previous, v2HeaderStatus: ApiStatus.success));
+        AppSnackBar.show(text: 'Unable to update follow status. Please try again.');
+      }
+    } finally {
+      _profileActionPending = false;
+    }
+  }
+
+  Future<void> toggleOrganizationFollowV2() async {
+    final model = state.organizationProfileModel;
+    final profile = model?.profile?.firstOrNull;
+    final id = profile?.organizationId;
+    final following = profile?.isFollowing;
+    if (_profileActionPending || model == null || id == null || id.isEmpty || following == null || id == FirebaseAuth.instance.currentUser?.uid) return;
+    // Organization follow is a user-side action.
+    if (navigatorKey.currentContext?.read<HomeCubit>().state.userType != UserType.user) return;
+    final request = _headerRequest;
+    final previous = profile!.toJson();
+    final updated = Map<String, dynamic>.from(previous);
+    updated['is_following'] = !following;
+    final count = profile.followers;
+    if (count != null) {
+      updated['followers'] = (count + (following ? -1 : 1)).clamp(0, 2147483647).toInt();
+    }
+    void apply(Map<String, dynamic> values, bool followed) {
+      final current = state.organizationProfileModel;
+      if (isClosed || request != _headerRequest || current?.profile?.firstOrNull?.organizationId != id) return;
+      final profiles = current!.profile!.map((p) => p.organizationId == id ? OrganizationProfileModel.fromJson({'profile': [{...p.toJson(), 'is_following': values['is_following'], 'followers': values['followers']}]}).profile!.first : p).toList();
+      emit(state.copyWith(
+        organizationProfileModel: OrganizationProfileModel(profile: profiles, posts: current.posts),
+        userPostModel: state.userPostModel.map((p) => p.userId == id ? p.copyWith(isFollowed: followed) : p).toList(),
+      ));
+    }
+    _profileActionPending = true;
+    try {
+      apply(updated, !following);
+      await profileRepository.followOrganizationV2(id, !following);
+      if (!isClosed) {
+        try { navigatorKey.currentContext?.read<HomeCubit>().syncConfirmedFollow(id, 'organization', !following); } catch (_) {}
+      }
+    } catch (_) {
+      if (!isClosed && request == _headerRequest) {
+        apply(previous, following);
+        AppSnackBar.show(text: 'Unable to update follow status. Please try again.');
+      }
+    } finally {
+      _profileActionPending = false;
+    }
+  }
+
+  Future<void> refreshAfterFeedFollow(String authorId) async {
+    if (isClosed || _profileActionPending) return;
+    final id = state.v2Header['user_id'];
+    final ownId = FirebaseAuth.instance.currentUser?.uid;
+    if (id == null) return;
+    if (id == ownId) {
+      await loadProfileHeaderV2();
+    } else if (id == authorId) {
+      await loadProfileHeaderV2(userId: authorId);
+    }
+  }
+
+  Future<void> toggleLiveNotifyV2() async {
+    final notify = state.v2Header['live_notify'];
+    if (_profileActionPending || notify is! bool || state.v2Header['is_following'] != null) return;
+    final request = _headerRequest;
+    _profileActionPending = true;
+    emit(state.copyWith(v2HeaderStatus: ApiStatus.loading));
+    try {
+      await profileRepository.setLiveNotifyV2(!notify);
+      if (!isClosed && request == _headerRequest) await loadProfileHeaderV2();
+    } catch (_) {
+      if (!isClosed && request == _headerRequest) emit(state.copyWith(v2HeaderStatus: ApiStatus.failed));
+    } finally {
+      _profileActionPending = false;
+    }
+  }
+
+  bool get _organizationViewer =>
+      navigatorKey.currentContext?.read<HomeCubit>().state.userType == UserType.organization;
+
+  Future<void> loadProfileHeaderV2({String? userId}) async {
+    // Organization viewers receive the user header with their posts endpoint.
+    if (isClosed || (_organizationViewer && userId?.isNotEmpty == true)) return;
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    final targetKey = userId == null ? 'own' : 'user:$userId';
+    final keepHeader = viewer != null && viewer == _headerViewerId &&
+        targetKey == _headerTargetKey && state.v2Header.isNotEmpty;
+    final request = ++_headerRequest;
+    _headerViewerId = viewer;
+    _headerTargetKey = targetKey;
+    bool current() => !isClosed && request == _headerRequest &&
+        FirebaseAuth.instance.currentUser?.uid == viewer;
+    debugPrint('[PROFILE_HEADER] refresh retained=$keepHeader');
+    // Never blank an already loaded header when returning to the same profile.
+    // A different account/target must start with an empty header.
+    emit(state.copyWith(
+      v2Header: keepHeader ? state.v2Header : const <String, dynamic>{},
+      v2HeaderStatus: ApiStatus.loading,
+    ));
+    try {
+      final header = Map<String, dynamic>.from(
+        await profileRepository.getProfileHeaderV2(userId: userId),
+      );
+      if (!current()) return;
+      if (userId == null && keepHeader && state.v2Header['live_notify'] is bool) {
+        header['live_notify'] = state.v2Header['live_notify'];
+      }
+      // Publish the identity and counts immediately; notification preferences
+      // are independent and must not delay the profile header.
+      emit(state.copyWith(v2Header: header, v2HeaderStatus: ApiStatus.success));
+      debugPrint('[PROFILE_HEADER] refresh completed');
+    } catch (e) {
+      if (!current()) return;
+      debugPrint('[PROFILE_HEADER] refresh failed retained=$keepHeader');
+      emit(state.copyWith(v2HeaderStatus: ApiStatus.failed));
+      return;
+    }
+    if (userId == null) {
+      try {
+        final notify = await profileRepository.getLiveNotifyV2();
+        if (!current()) return;
+        emit(state.copyWith(v2Header: {
+          ...state.v2Header,
+          'live_notify': notify,
+        }));
+      } catch (_) { /* Keep last confirmed preference, if available. */ }
+    }
+  }
+
   void getUserProfile() async {
     emit(state.copyWith(apiStatus: ApiStatus.loading));
     try {
@@ -79,7 +236,26 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void clearHomeCubit() {
+    _headerRequest++;
+    _headerViewerId = null;
+    _headerTargetKey = null;
     emit(ProfileState.init());
+  }
+
+  // Preserve the per-post totals returned by the API.
+  Map<String, Map> _profilePostRows(dynamic response) {
+    final rows = response is Map ? response['posts'] : null;
+    if (rows is! List) return {};
+    return {
+      for (final row in rows)
+        if (row is Map && row['post_id'] != null)
+          row['post_id'].toString(): row,
+    };
+  }
+
+  int? _profileEngagementCount(Object? raw) {
+    final value = raw is int ? raw : int.tryParse(raw?.toString() ?? '');
+    return value != null && value >= 0 ? value : null;
   }
 
   void getUserProfileById({
@@ -88,6 +264,8 @@ class ProfileCubit extends Cubit<ProfileState> {
     bool isLoadMore = false,
     int limit = 10,
   }) async {
+    final organizationViewer = _organizationViewer;
+    final page = isLoadMore ? state.currentPage + 1 : 0;
     // Prevent loading more when no more data
     if (isLoadMore && (!state.hasMore || state.isLoadingMore)) return;
     if (isLoadMore) {
@@ -102,22 +280,58 @@ class ProfileCubit extends Cubit<ProfileState> {
           currentPage: 0,
           hasMore: true,
           userPostModel: [],
+          v2Header: organizationViewer ? const <String, dynamic>{} : state.v2Header,
+          v2HeaderStatus: organizationViewer ? ApiStatus.loading : state.v2HeaderStatus,
         ),
       );
     }
 
+    var diagnosticStage = 'request';
     try {
-      final response = await profileRepository.getUserProfileById(
-        userId ?? '',
-        state.selectedIndex,
-        isLoadMore ? state.currentPage + 1 : 0,
-      );
+      debugPrint('[PROFILE] Request: hasUserId=${userId?.isNotEmpty ?? false}, category=${state.selectedIndex}, loadMore=$isLoadMore');
+      if (organizationViewer) {
+        debugPrint('[ORG_USER_PROFILE] GET /orgs/user_profile_stats offset=${page * limit} limit=$limit scroll=$isLoadMore');
+      }
+      final response = organizationViewer
+          ? await profileRepository.getOrganizationUserProfileStats(userId ?? '', page, limit: limit)
+          : await profileRepository.getUserProfileById(userId ?? '', state.selectedIndex, page);
+      if (isClosed) return;
+      final Map<String, dynamic> header = organizationViewer && !isLoadMore
+          ? Map<String, dynamic>.from((response['profile'] as List).first as Map)
+          : state.v2Header;
+      if (organizationViewer) {
+        debugPrint('[ORG_USER_PROFILE] count=${(response['posts'] as List).length} headerKeys=${header.keys.join(',')}');
+      }
+      diagnosticStage = 'response inspection';
+      debugPrint('[PROFILE] Response type: ${response.runtimeType}');
+      if (response is Map) {
+        debugPrint('[PROFILE] Response keys: ${response.keys.join(', ')}');
+        final rawPosts = response['posts'];
+        final rawProfile = response['profile'];
+        debugPrint('[PROFILE] Posts type: ${rawPosts.runtimeType}; profile type: ${rawProfile.runtimeType}');
+        if (rawPosts is List) {
+          debugPrint('[PROFILE] Raw post count: ${rawPosts.length}');
+          for (var i = 0; i < rawPosts.length; i++) {
+            final row = rawPosts[i];
+            if (row is Map) {
+              debugPrint('[PROFILE] Post $i field types: ${row.entries.map((entry) => '${entry.key}:${entry.value.runtimeType}').join(', ')}');
+            }
+          }
+        }
+      }
+      diagnosticStage = 'model parsing';
       final data = UserProfileModel.fromJson(response);
+      final engagementRows = _profilePostRows(response);
+      debugPrint('[PROFILE] Parsed posts: ${data.posts?.length ?? 0}');
+      diagnosticStage = 'post mapping';
       List<CommonPostWidgetDetails> newPosts = [];
       for (int i = 0; i < (data.posts?.length ?? 0); i++) {
+        diagnosticStage = 'post mapping index $i';
         final item = data.posts?[i];
         newPosts.add(
           CommonPostWidgetDetails(
+            views: _profileEngagementCount(engagementRows[item?.postId]?['views']),
+            mapCounts: _profileEngagementCount(engagementRows[item?.postId]?['map_counts']),
             fullName: item?.fullName ?? '',
             dateTimeAgo: item?.datetime?.timeAgo() ?? '',
             postId: item?.postId ?? '',
@@ -134,7 +348,7 @@ class ProfileCubit extends Cubit<ProfileState> {
             status: item?.status,
             commentCount: item?.totalComments,
             isEdit:
-                item?.userId ==
+                !organizationViewer && item?.userId ==
                 navigatorKey.currentContext!
                     .read<HomeCubit>()
                     .state
@@ -154,27 +368,38 @@ class ProfileCubit extends Cubit<ProfileState> {
         );
       }
 
+      diagnosticStage = 'state update';
       final combinedPosts = _dedupeByPostId(
         isLoadMore ? [...state.userPostModel, ...newPosts] : newPosts,
       );
 
       emit(
         state.copyWith(
-          userProfileModel: data,
+          userProfileModel: organizationViewer && isLoadMore
+              ? data.copyWith(profile: state.userProfileModel?.profile)
+              : data,
+          v2Header: header,
+          v2HeaderStatus: organizationViewer ? ApiStatus.success : state.v2HeaderStatus,
           userPostModel: combinedPosts,
           currentPage: isLoadMore ? state.currentPage + 1 : 0,
-          hasMore: newPosts.length >= limit,
+          hasMore: newPosts.length >= limit &&
+              (!organizationViewer || !isLoadMore || combinedPosts.length > state.userPostModel.length),
           isLoadingMore: false,
           apiStatus: ApiStatus.success,
           categoryApiStatus: ApiStatus.success,
           userProfile: data.profile ?? state.userProfile,
         ),
       );
-    } catch (e) {
-      log(e.getErrorMessage ?? '');
+    } catch (e, st) {
+      if (isClosed) return;
+      debugPrint('[PROFILE] Failed at: $diagnosticStage');
+      debugPrint('[PROFILE] Error type: ${e.runtimeType}');
+      debugPrint('[PROFILE] Error: $e');
+      debugPrintStack(label: '[PROFILE] Stack trace', stackTrace: st, maxFrames: 12);
       emit(
         state.copyWith(
-          apiStatus: ApiStatus.failed,
+          apiStatus: organizationViewer && isLoadMore ? state.apiStatus : ApiStatus.failed,
+          v2HeaderStatus: organizationViewer && !isLoadMore ? ApiStatus.failed : state.v2HeaderStatus,
           categoryApiStatus: ApiStatus.failed,
           isLoadingMore: false,
         ),
@@ -226,6 +451,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       );
 
       final data = BloggerProfileModel.fromJson(response);
+      final engagementRows = _profilePostRows(response);
 
       // Map posts into common model
       List<CommonPostWidgetDetails> newPosts = [];
@@ -233,6 +459,8 @@ class ProfileCubit extends Cubit<ProfileState> {
         final item = data.posts![i];
         newPosts.add(
           CommonPostWidgetDetails(
+            views: _profileEngagementCount(engagementRows[item.postId]?['views']),
+            mapCounts: _profileEngagementCount(engagementRows[item.postId]?['map_counts']),
             fullName: item.bloggerName ?? '',
             dateTimeAgo: item.datetime?.timeAgo() ?? '',
             postId: item.postId ?? '',
@@ -328,11 +556,14 @@ class ProfileCubit extends Cubit<ProfileState> {
         isLoadMore ? state.currentPage + 1 : 0,
       );
       final data = BloggerUserProfileModel.fromJson(response);
+      final engagementRows = _profilePostRows(response);
       List<CommonPostWidgetDetails> newPosts = [];
       for (int i = 0; i < (data.posts?.length ?? 0); i++) {
         final item = data.posts![i];
         newPosts.add(
           CommonPostWidgetDetails(
+            views: _profileEngagementCount(engagementRows[item.postId]?['views']),
+            mapCounts: _profileEngagementCount(engagementRows[item.postId]?['map_counts']),
             fullName: item.fullName ?? '',
             dateTimeAgo: item.datetime?.timeAgo() ?? '',
             postId: item.postId ?? '',
@@ -413,11 +644,14 @@ class ProfileCubit extends Cubit<ProfileState> {
         isLoadMore ? state.currentPage + 1 : 0,
       );
       final data = OrganizationUserProfileModel.fromJson(response);
+      final engagementRows = _profilePostRows(response);
       List<CommonPostWidgetDetails> newPosts = [];
       for (int i = 0; i < (data.posts?.length ?? 0); i++) {
         final item = data.posts![i];
         newPosts.add(
           CommonPostWidgetDetails(
+            views: _profileEngagementCount(engagementRows[item.postId]?['views']),
+            mapCounts: _profileEngagementCount(engagementRows[item.postId]?['map_counts']),
             fullName: item.fullName ?? '',
             dateTimeAgo: item.datetime?.timeAgo() ?? '',
             postId: item.postId ?? '',
@@ -499,7 +733,12 @@ class ProfileCubit extends Cubit<ProfileState> {
         isLoadMore ? state.currentPage + 1 : 0,
       );
 
-      final data = OrganizationProfileModel.fromJson(response);
+      final received = OrganizationProfileModel.fromJson(response);
+      final engagementRows = _profilePostRows(response);
+      final existing = state.organizationProfileModel?.profile;
+      final data = isLoadMore && existing?.firstOrNull?.organizationId == organizationId
+          ? OrganizationProfileModel(profile: existing, posts: received.posts)
+          : received;
 
       // Map posts into your common widget model
       List<CommonPostWidgetDetails> newPosts = [];
@@ -507,6 +746,8 @@ class ProfileCubit extends Cubit<ProfileState> {
         final post = data.posts![i];
         newPosts.add(
           CommonPostWidgetDetails(
+            views: _profileEngagementCount(engagementRows[post.postId]?['views']),
+            mapCounts: _profileEngagementCount(engagementRows[post.postId]?['map_counts']),
             fullName: post.organizationName ?? '',
             dateTimeAgo: post.datetime?.timeAgo() ?? '',
             postId: post.postId ?? '',
@@ -528,6 +769,7 @@ class ProfileCubit extends Cubit<ProfileState> {
             commentCount: post.totalComments,
             propertyStatus: post.propertyStatus,
             orgIsVerified: post.orgIsVerified,
+            isFollowed: data.profile?.firstOrNull?.isFollowing,
             formActivities: false,
           ),
         );
@@ -762,13 +1004,13 @@ class ProfileCubit extends Cubit<ProfileState> {
                     upVoteCount: item.totalUpvotes,
                     midea: item.mediaFiles,
                     profile: item.profilePic,
-                    // isOrganizationPost: true,
+                    isOrganizationPost: true,
                     isUserPost: true,
                     userId: item.organizationId,
                     userName: item.organizationHandle,
                     userType: 'organization',
                     postType: item.postType,
-                    isUserSaved: item.userSavedPost,
+                    isUserSaved: true,
                     lat: item.latitude,
                     long: item.longitude,
                     commentCount: item.totalComments,
@@ -805,7 +1047,7 @@ class ProfileCubit extends Cubit<ProfileState> {
                     userName: item.username,
                     userType: 'user',
                     postType: item.postType,
-                    isUserSaved: item.userSavedPost,
+                    isUserSaved: true,
                     lat: item.latitude,
                     long: item.longitude,
                     emergencyType: item.emergencyType,
@@ -849,7 +1091,7 @@ class ProfileCubit extends Cubit<ProfileState> {
                     postType: item.postType,
                     userType: 'blogger',
                     isUserPost: true,
-                    isUserSaved: item.userSavedPost,
+                    isUserSaved: true,
                     lat: item.latitude,
                     long: item.longitude,
                     placeName: item.placeName.extractPlace(),
@@ -1004,7 +1246,7 @@ class ProfileCubit extends Cubit<ProfileState> {
               posts
                   .map(
                     (item) => PostCommentParms(
-                      comment: item.commentText ?? "",
+                      comment: item.commentText,
                       media: item.mediaFiles ?? "",
                     ),
                   )
@@ -1186,7 +1428,9 @@ class ProfileCubit extends Cubit<ProfileState> {
     bool? isblogger,
   }) async {
     try {
+      if (state.profilePhotoScanPending || state.updateProfile.isLoading) return;
       final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+      if (isClosed || state.profilePhotoScanPending || state.updateProfile.isLoading) return;
 
       if (pickedFile != null) {
         // Clear the previous verdict as the new image is staged, so the flag
@@ -1196,6 +1440,7 @@ class ProfileCubit extends Cubit<ProfileState> {
         emit(
           state.copyWith(
             selectedProfilePicPath: pickedFile.path,
+            adultContentApiStatus: ApiStatus.int,
             containAdultContent: false,
           ),
         );
@@ -1217,9 +1462,12 @@ class ProfileCubit extends Cubit<ProfileState> {
   /// Remove the current profile picture (a newly-picked one or the existing
   /// server image), so saving the profile clears it.
   void removeProfilePic() {
+    if (state.profilePhotoScanPending || state.updateProfile.isLoading) return;
     emit(
       state.copyWith(
         clearProfilePic: true,
+        adultContentApiStatus: ApiStatus.int,
+        containAdultContent: false,
         createPostApiStatus: ApiStatus.int,
       ),
     );
@@ -1231,12 +1479,16 @@ class ProfileCubit extends Cubit<ProfileState> {
       final extension = getFileExtension(state.selectedProfilePicPath);
       final response = await createPostRepository.generatePreassignedUrl(
         extension: extension,
-      );
+      ).timeout(const Duration(seconds: 45));
+      if (isClosed) return;
       final data = GenratePreAssignedUrlModel.fromJson(response);
       emit(state.copyWith(genratePreAssignedUrlModel: data));
       uploadToS3(isUserPost: true);
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] upload preparation failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo upload failed. Please select the photo again.");
     }
   }
 
@@ -1248,12 +1500,16 @@ class ProfileCubit extends Cubit<ProfileState> {
           .generateOrganizationPreassignedUrl(
             extension: extension,
             folder: "organization-profiles",
-          );
+          ).timeout(const Duration(seconds: 45));
+      if (isClosed) return;
       final data = GenratePreAssignedUrlModel.fromJson(response);
       emit(state.copyWith(genratePreAssignedUrlModel: data));
       uploadToS3(isOrgsPost: true);
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] upload preparation failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo upload failed. Please select the photo again.");
     }
   }
 
@@ -1264,12 +1520,16 @@ class ProfileCubit extends Cubit<ProfileState> {
       final response = await createPostRepository.generateBloggerPreassignedUrl(
         extension: extension,
         folder: "blogger-profiles",
-      );
+      ).timeout(const Duration(seconds: 45));
+      if (isClosed) return;
       final data = GenratePreAssignedUrlModel.fromJson(response);
       emit(state.copyWith(genratePreAssignedUrlModel: data));
       uploadToS3(isBlogger: true);
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] upload preparation failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo upload failed. Please select the photo again.");
     }
   }
 
@@ -1290,9 +1550,11 @@ class ProfileCubit extends Cubit<ProfileState> {
           'Content-Type': mimeType, // Must match what S3 expects
         },
         body: await imageFile.readAsBytes(),
-      );
+      ).timeout(const Duration(seconds: 60));
+      if (isClosed) return;
+      debugPrint("[PROFILE_PHOTO] upload status=${response.statusCode}");
 
-      if (response.statusCode == 200) {
+      if (response.statusCode >= 200 && response.statusCode < 300) {
         emit(state.copyWith(createPostApiStatus: ApiStatus.success));
         if (isUserPost ?? false) {
           checkTheAdultContent();
@@ -1307,7 +1569,10 @@ class ProfileCubit extends Cubit<ProfileState> {
         throw Exception("Upload failed");
       }
     } catch (e) {
-      ToastUtil.showAPIErrorToast(message: e.toString());
+      if (isClosed) return;
+      emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] upload failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo upload failed. Please select the photo again.");
     }
   }
 
@@ -1316,7 +1581,12 @@ class ProfileCubit extends Cubit<ProfileState> {
     try {
       final response = await createPostRepository.checkAdultContent(
         state.genratePreAssignedUrlModel?.publicUrl ?? '',
-      );
+      ).timeout(const Duration(seconds: 60));
+      if (isClosed) return;
+      if (response['Adult_Content'] is! bool) {
+        throw StateError('Invalid photo safety response');
+      }
+      debugPrint('[PROFILE_PHOTO] scan completed rejected=${response['Adult_Content']}');
       emit(
         state.copyWith(
           adultContentApiStatus: ApiStatus.success,
@@ -1331,7 +1601,10 @@ class ProfileCubit extends Cubit<ProfileState> {
         );
       }
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(adultContentApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] scan failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo check failed. Please select the photo again.");
     }
   }
 
@@ -1340,7 +1613,12 @@ class ProfileCubit extends Cubit<ProfileState> {
     try {
       final response = await createPostRepository.checkAdultContentOrganization(
         state.genratePreAssignedUrlModel?.publicUrl ?? '',
-      );
+      ).timeout(const Duration(seconds: 60));
+      if (isClosed) return;
+      if (response['Adult_Content'] is! bool) {
+        throw StateError('Invalid photo safety response');
+      }
+      debugPrint('[PROFILE_PHOTO] scan completed rejected=${response['Adult_Content']}');
       emit(
         state.copyWith(
           adultContentApiStatus: ApiStatus.success,
@@ -1355,7 +1633,10 @@ class ProfileCubit extends Cubit<ProfileState> {
         );
       }
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(adultContentApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] scan failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo check failed. Please select the photo again.");
     }
   }
 
@@ -1364,7 +1645,12 @@ class ProfileCubit extends Cubit<ProfileState> {
     try {
       final response = await createPostRepository.checkAdultContentBlogger(
         state.genratePreAssignedUrlModel?.publicUrl ?? '',
-      );
+      ).timeout(const Duration(seconds: 60));
+      if (isClosed) return;
+      if (response['Adult_Content'] is! bool) {
+        throw StateError('Invalid photo safety response');
+      }
+      debugPrint('[PROFILE_PHOTO] scan completed rejected=${response['Adult_Content']}');
       emit(
         state.copyWith(
           adultContentApiStatus: ApiStatus.success,
@@ -1379,7 +1665,10 @@ class ProfileCubit extends Cubit<ProfileState> {
         );
       }
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(adultContentApiStatus: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] scan failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Photo check failed. Please select the photo again.");
     }
   }
 
@@ -1426,6 +1715,10 @@ class ProfileCubit extends Cubit<ProfileState> {
   void initData() {
     emit(
       state.copyWith(
+        createPostApiStatus: ApiStatus.int,
+        adultContentApiStatus: ApiStatus.int,
+        containAdultContent: false,
+        updateProfile: ApiStatus.int,
         nameController: state.nameController.copyWith(
           value: TextEditingController(
             text: state.editUserProfileModel.firstOrNull?.fullName ?? '',
@@ -1461,6 +1754,16 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void updateProfile() async {
+    if (state.updateProfile.isLoading) return;
+    if (state.selectedProfilePicPath.isNotEmpty &&
+        !state.selectedProfilePicPath.contains('http') &&
+        (state.createPostApiStatus != ApiStatus.success ||
+            state.adultContentApiStatus != ApiStatus.success)) {
+      AppSnackBar.show(text: state.profilePhotoScanPending
+          ? 'Please wait while your photo is checked.'
+          : 'Please select your photo again. Upload or safety check is incomplete.');
+      return;
+    }
     // Refuse outright, not just via the disabled button: the button is a UI
     // affordance and this is a moderation control. The flag is re-set by the
     // check that runs after every new upload, so choosing a clean photo
@@ -1503,7 +1806,10 @@ class ProfileCubit extends Cubit<ProfileState> {
       AppRoutes.appRouter.pop();
       navigatorKey.currentContext?.read<HomeCubit>().getUserProfile();
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(updateProfile: ApiStatus.failed));
+      debugPrint("[PROFILE_PHOTO] profile save failed: ${e.runtimeType}");
+      AppSnackBar.show(text: "Unable to update profile. Please try again.");
     }
   }
 
@@ -1544,7 +1850,7 @@ class ProfileCubit extends Cubit<ProfileState> {
         await user.delete();
       } else {}
     } catch (e) {
-      print("Error deleting user: $e");
+      log("Error deleting user: $e");
     }
   }
 
@@ -1709,6 +2015,16 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void updateBloggerProfile() async {
+    if (state.updateProfile.isLoading) return;
+    if (state.selectedProfilePicPath.isNotEmpty &&
+        !state.selectedProfilePicPath.contains('http') &&
+        (state.createPostApiStatus != ApiStatus.success ||
+            state.adultContentApiStatus != ApiStatus.success)) {
+      AppSnackBar.show(text: state.profilePhotoScanPending
+          ? 'Please wait while your photo is checked.'
+          : 'Please select your photo again. Upload or safety check is incomplete.');
+      return;
+    }
     // Refuse outright, not just via the disabled button: the button is a UI
     // affordance and this is a moderation control. The flag is re-set by the
     // check that runs after every new upload, so choosing a clean photo
@@ -1750,6 +2066,10 @@ class ProfileCubit extends Cubit<ProfileState> {
 
     emit(
       state.copyWith(
+        createPostApiStatus: ApiStatus.int,
+        adultContentApiStatus: ApiStatus.int,
+        containAdultContent: false,
+        updateProfile: ApiStatus.int,
         companyBio: state.companyBio.copyWith(
           value: TextEditingController(text: blogger?.bloggerBio ?? ''),
         ),
@@ -1879,6 +2199,16 @@ class ProfileCubit extends Cubit<ProfileState> {
   }
 
   void updateOrganizationProfile() async {
+    if (state.updateProfile.isLoading) return;
+    if (state.selectedProfilePicPath.isNotEmpty &&
+        !state.selectedProfilePicPath.contains('http') &&
+        (state.createPostApiStatus != ApiStatus.success ||
+            state.adultContentApiStatus != ApiStatus.success)) {
+      AppSnackBar.show(text: state.profilePhotoScanPending
+          ? 'Please wait while your photo is checked.'
+          : 'Please select your photo again. Upload or safety check is incomplete.');
+      return;
+    }
     // Refuse outright, not just via the disabled button: the button is a UI
     // affordance and this is a moderation control. The flag is re-set by the
     // check that runs after every new upload, so choosing a clean photo
@@ -1899,9 +2229,16 @@ class ProfileCubit extends Cubit<ProfileState> {
     }
     // This path had no validation whatsoever — it went straight to the API,
     // so an organization could save an empty or part-typed phone number.
-    final phoneError = Validators.phoneNumber(
-      state.companyPhoneNumber.value.text,
-    );
+    // final phoneError = Validators.phoneNumber(
+    //   state.companyPhoneNumber.value.text,
+    // );
+
+    final phone = state.companyPhoneNumber.value.text.trim();
+
+final phoneError = phone.isEmpty
+    ? null
+    : Validators.phoneNumber(phone);
+
     if (phoneError != null) {
       emit(
         state.copyWith(
@@ -1967,6 +2304,10 @@ class ProfileCubit extends Cubit<ProfileState> {
             : 0;
     emit(
       state.copyWith(
+        createPostApiStatus: ApiStatus.int,
+        adultContentApiStatus: ApiStatus.int,
+        containAdultContent: false,
+        updateProfile: ApiStatus.int,
         companyBio: state.companyBio.copyWith(
           value: TextEditingController(text: blogger?.organizationBio ?? ''),
         ),
@@ -1979,8 +2320,9 @@ class ProfileCubit extends Cubit<ProfileState> {
         companyHandle: state.companyHandle.copyWith(
           value: TextEditingController(text: blogger?.organizationHandle ?? ''),
         ),
-        companyPhoneNumber: state.companyHandle.copyWith(
+        companyPhoneNumber: state.companyPhoneNumber.copyWith(
           value: TextEditingController(text: blogger?.phoneNumber ?? ''),
+          error: '',
         ),
         companyType: state.companyType.copyWith(
           value: companyListIndex[safeTypeIndex],
@@ -2063,7 +2405,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       updatedPosts.removeAt(index);
 
       emit(state.copyWith(userPostModel: updatedPosts));
-    } catch (e) {}
+    } catch (e) { log('Profile post update failed: $e'); }
   }
 
   void onSelectedCategory({
@@ -2091,7 +2433,7 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   void followUser({required String bloggerId, required bool isFollow}) async {
     // Make a copy of the posts
-    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel ?? []);
+    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel);
 
     // Update all posts with the same bloggerId
     posts =
@@ -2110,6 +2452,169 @@ class ProfileCubit extends Cubit<ProfileState> {
       await profileRepository.followUser(userId: bloggerId, isFollow: isFollow);
     } catch (e) {
       log(e.getErrorMessage ?? '');
+    }
+  }
+
+  // Profile fullscreen actions use a stable post identity, not a grid index.
+  final Set<String> _previewActionsInFlight = <String>{};
+
+  CommonPostWidgetDetails? _previewPost(String id, String type) {
+    for (final post in state.userPostModel) {
+      if (post.postId == id && post.userType == type) return post;
+    }
+    return null;
+  }
+
+  void _updatePreviewPost(String id, String type,
+      CommonPostWidgetDetails Function(CommonPostWidgetDetails) update) {
+    if (isClosed) return;
+    emit(state.copyWith(userPostModel: state.userPostModel.map((post) {
+      return post.postId == id && post.userType == type ? update(post) : post;
+    }).toList()));
+  }
+
+  Future<bool> removePreviewPost(String id, String type, {required bool block}) async {
+    final home = navigatorKey.currentContext?.read<HomeCubit>();
+    final post = _previewPost(id, type);
+    if (home == null || home.state.userType != UserType.user || post == null || id.isEmpty) return false;
+    final author = post.userId ?? '';
+    if (author.isEmpty || (block ? home.isMe(author) : !home.isMe(author))) return false;
+    if (!block && type != 'user') return false;
+    final key = block ? 'block:$author' : 'delete:$type:$id';
+    if (!_previewActionsInFlight.add(key)) return false;
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    try {
+      if (block) {
+        await profileRepository.blockUser(userId: author);
+      } else {
+        await profileRepository.deletePost(postId: id);
+      }
+      if (viewer != FirebaseAuth.instance.currentUser?.uid) return false;
+      if (!home.isClosed) home.removeConfirmedProfilePost(post, block: block);
+      if (!isClosed) {
+        emit(state.copyWith(userPostModel: state.userPostModel.where((item) => block
+          ? item.userId != author
+          : !(item.postId == id && item.userType == type)).toList()));
+        if (!block && state.v2Header['user_id'] == author) {
+          await loadProfileHeaderV2();
+        }
+      }
+      debugPrint('[POST_ACTION] ${block ? 'block' : 'delete'} confirmed type=$type');
+      return true;
+    } catch (e) {
+      debugPrint('[POST_ACTION] remove failed: ${e.runtimeType}');
+      return false;
+    } finally {
+      _previewActionsInFlight.remove(key);
+    }
+  }
+
+  Future<bool> setPreviewFollow(String id, String type, bool following) async {
+    final home = navigatorKey.currentContext?.read<HomeCubit>();
+    final post = _previewPost(id, type);
+    final author = post?.userId ?? '';
+    if (home == null || home.state.userType != UserType.user || author.isEmpty || home.isMe(author)) return false;
+    final key = 'follow:$type:$author';
+    if (!_previewActionsInFlight.add(key)) return false;
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    try {
+      if (type == 'user') {
+        await profileRepository.followProfileV2(author, following);
+      } else if (type == 'organization') {
+        await profileRepository.followOrganizationV2(author, following);
+      } else if (type == 'blogger') {
+        await profileRepository.followUser(userId: author, isFollow: following);
+      } else { return false; }
+      if (viewer != FirebaseAuth.instance.currentUser?.uid) return false;
+      if (!home.isClosed) home.syncConfirmedFollow(author, type, following);
+      if (!isClosed) {
+        emit(state.copyWith(userPostModel: state.userPostModel.map((item) =>
+          item.userId == author && item.userType == type ? item.copyWith(isFollowed: following) : item).toList()));
+        if (type == 'user' && state.v2Header['user_id'] == author) {
+          await loadProfileHeaderV2(userId: author);
+        }
+        if (type == 'organization' && state.organizationProfileModel?.profile?.firstOrNull?.organizationId == author) {
+          final model = state.organizationProfileModel!;
+          final profiles = model.profile!.map((profile) {
+            final values = profile.toJson();
+            values['is_following'] = following;
+            final oldCount = profile.followers;
+            if (oldCount != null && profile.isFollowing != following) {
+              values['followers'] = (oldCount + (following ? 1 : -1)).clamp(0, 2147483647).toInt();
+            }
+            return OrganizationProfileModel.fromJson({'profile': [values]}).profile!.first;
+          }).toList();
+          emit(state.copyWith(organizationProfileModel: OrganizationProfileModel(profile: profiles, posts: model.posts)));
+        }
+      }
+      return true;
+    } catch (e) {
+      debugPrint('[POST_ACTION] follow failed: ${e.runtimeType}');
+      return false;
+    } finally { _previewActionsInFlight.remove(key); }
+  }
+
+  Future<bool> togglePreviewLike(String id, String type) async {
+    if (_organizationViewer && type == 'user') return false;
+    final key = 'like:$type:$id';
+    final original = _previewPost(id, type);
+    if (id.isEmpty || original == null || !_previewActionsInFlight.add(key)) {
+      return true;
+    }
+    final liked = original.isUserUpVoted != true;
+    final count = original.upVoteCount ?? 0;
+    final next = liked ? count + 1 : (count > 0 ? count - 1 : 0);
+    _updatePreviewPost(id, type, (post) => post.copyWith(
+      isUserUpVoted: liked, upVoteCount: next,
+    ));
+    try {
+      await profileRepository.setPreviewVote(id, type, liked);
+      final updated = _previewPost(id, type);
+      if (updated != null) navigatorKey.currentContext?.read<HomeCubit>().syncProfilePostAction(updated, like: true);
+      return true;
+    } catch (e) {
+      _updatePreviewPost(id, type, (post) => post.copyWith(
+        isUserUpVoted: original.isUserUpVoted ?? false, upVoteCount: count,
+      ));
+      log('Profile preview vote failed: $e');
+      return false;
+    } finally {
+      _previewActionsInFlight.remove(key);
+    }
+  }
+
+  Future<bool> togglePreviewSave(String id, String type, {bool removeWhenUnsaved = false}) async {
+    if (_organizationViewer && type == 'user') return false;
+    final key = 'save:$type:$id';
+    final original = _previewPost(id, type);
+    if (id.isEmpty || original == null || !_previewActionsInFlight.add(key)) {
+      return true;
+    }
+    final saved = original.isUserSaved != true;
+    _updatePreviewPost(id, type, (post) => post.copyWith(isUserSaved: saved));
+    try {
+      if (saved) {
+        final source = type == 'organization' ? 'organization'
+            : type == 'blogger' ? 'blogger' : 'users';
+        await profileRepository.onSaveUserPost(postId: id, postType: source);
+      } else {
+        await profileRepository.onUnSaveUserPost(postId: id);
+      }
+      final updated = _previewPost(id, type);
+      if (updated != null) navigatorKey.currentContext?.read<HomeCubit>().syncProfilePostAction(updated, save: true);
+      if (!saved && removeWhenUnsaved && !isClosed) {
+        emit(state.copyWith(userPostModel: state.userPostModel.where((item) =>
+          !(item.postId == id && item.userType == type)).toList()));
+      }
+      return true;
+    } catch (e) {
+      _updatePreviewPost(id, type, (post) => post.copyWith(
+        isUserSaved: original.isUserSaved ?? false,
+      ));
+      log('Profile preview save failed: $e');
+      return false;
+    } finally {
+      _previewActionsInFlight.remove(key);
     }
   }
 
@@ -2238,7 +2743,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required int index,
     bool? popFromTheScreen,
   }) async {
-    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel ?? []);
+    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel);
 
     try {
       await profileRepository.blockUser(userId: bloggerId);
@@ -2262,7 +2767,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required int index,
     bool? popFromTheScreen,
   }) async {
-    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel ?? []);
+    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel);
 
     try {
       await profileRepository.blockBlockUser(userId: bloggerId);
@@ -2286,7 +2791,7 @@ class ProfileCubit extends Cubit<ProfileState> {
     required int index,
     bool? popFromTheScreen,
   }) async {
-    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel ?? []);
+    List<CommonPostWidgetDetails> posts = List.of(state.userPostModel);
 
     try {
       await profileRepository.blockOrganizationUser(userId: bloggerId);

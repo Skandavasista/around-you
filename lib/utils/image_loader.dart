@@ -103,6 +103,9 @@ class ImageLoader {
 
     return CachedNetworkImage(
       imageUrl: assetName,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      placeholderFadeInDuration: Duration.zero,
       height: height,
       width: width,
       color: color,
@@ -127,6 +130,16 @@ class ImageLoader {
         );
       },
     );
+  }
+
+  /// Shared avatar rendering; never use initials for a missing photo.
+  static Widget profileAvatar(String? url, {double? width, double? height, BoxFit? fit}) {
+    final value = url?.trim() ?? '';
+    final uri = Uri.tryParse(value);
+    final logo = asset(ImagePath.logo, width: width, height: height, fit: BoxFit.contain);
+    if (uri == null || !['http', 'https'].contains(uri.scheme) || uri.host.isEmpty) return logo;
+    return cachedNetworkImage(value, width: width, height: height,
+      fit: fit ?? BoxFit.cover, placeholderWidget: logo, errorWidget: logo);
   }
 
   static Widget networkSvg(String assetName, {double? height, double? width}) {

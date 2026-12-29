@@ -111,7 +111,7 @@ class _ChatCardState extends State<ChatCard> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(50.radiusMultiplier),
-                  child: ImageLoader.cachedNetworkImage(
+                  child: ImageLoader.profileAvatar(
                     widget.image ?? '',
                     width: 46.widthMultiplier,
                     height: 46.widthMultiplier,

@@ -3,9 +3,7 @@ import 'package:around_you/pages/home/domain/home_cubit.dart';
 import 'package:around_you/pages/profile/domain/profile_cubit.dart';
 import 'package:around_you/pages/profile/domain/profile_state.dart';
 import 'package:around_you/pages/profile/screen/widget/unblock/unblock_card.dart';
-import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/shared/extensions/common_extentions.dart';
-import 'package:around_you/shared/widgets/empty_data_widget.dart';
 import 'package:around_you/shared/widgets/loader/gradient_loader.dart';
 import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
@@ -17,8 +15,8 @@ class UnBlockPage {
   final String? userName;
   final String? fullName;
   final String? entityType;
-
   final String? id;
+
   UnBlockPage({
     this.fullName,
     this.userName,
@@ -52,50 +50,118 @@ class _UnblockScreenState extends State<UnblockScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
+    final background = isDark ? Colors.black : Colors.white;
+    final foreground = isDark ? Colors.white : const Color(0xFF151A17);
+    final muted = isDark ? const Color(0xFFB5B5B5) : const Color(0xFF626B65);
+    final accent = isDark ? const Color(0xFF82DCA3) : AppColors.primary01;
+
     return Scaffold(
-      backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
+      backgroundColor: background,
       appBar: AppBar(
-        backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
+        backgroundColor: background,
+        foregroundColor: foreground,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         title: Text(
-          "Blocked Account",
+          'Blocked Accounts',
           style: CustomTextStyle.heading3M().copyWith(
             fontWeight: FontWeight.w700,
+            color: foreground,
           ),
         ),
       ),
       body: SafeArea(
-        // Bottom inset only: keeps anything pinned to the bottom - a Continue
-        // button, an input bar, a sign-in link - clear of the system navigation
-        // bar. top is false because the top inset is already handled.
         top: false,
         child: BlocBuilder<ProfileCubit, ProfileState>(
           builder: (context, state) {
-            if (state.blockedApiStatus.isLoading) {
-              return Center(child: GradientCircularProgressIndicator());
-            }
-            if (state.listOfUnBlockUser.isEmpty) {
-              return Padding(
-                padding: EdgeInsets.symmetric(vertical: 250.heightMultiplier),
-                child: Center(
-                  child: EmptyDataWidget(title: "No Blocked User Found"),
-                ),
-              );
-            }
-            return Column(
-              children: [
-                ...List.generate(
-                  state.listOfUnBlockUser.length,
-                  (index) => UnblockCard(
-                    profilePhoto:
-                        state.listOfUnBlockUser[index].userProfile ?? "",
-                    fullName: state.listOfUnBlockUser[index].fullName ?? "",
-                    userName: state.listOfUnBlockUser[index].userName ?? "",
-                    id: state.listOfUnBlockUser[index].id ?? "",
-                    userType: state.listOfUnBlockUser[index].entityType ?? '',
+            final accounts = state.listOfUnBlockUser;
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(Icons.shield_outlined, size: 36, color: accent),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            "Accounts you've blocked can't see your profile, posts or interact with you on Around You.",
+                            style: CustomTextStyle.body3R(color: foreground)
+                                .copyWith(height: 1.45),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                if (state.blockedApiStatus.isLoading)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: GradientCircularProgressIndicator()),
+                  )
+                else if (accounts.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 68,
+                              height: 68,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: isDark
+                                    ? const Color(0xFF14291C)
+                                    : const Color(0xFFE8F4EC),
+                              ),
+                              child: Icon(
+                                Icons.shield_outlined,
+                                size: 32,
+                                color: accent,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'No blocked accounts',
+                              textAlign: TextAlign.center,
+                              style: CustomTextStyle.body1B(color: foreground),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Accounts you block will appear here.',
+                              textAlign: TextAlign.center,
+                              style: CustomTextStyle.body3R(color: muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final account = accounts[index];
+                          return UnblockCard(
+                            profilePhoto: account.userProfile ?? '',
+                            fullName: account.fullName ?? '',
+                            userName: account.userName ?? '',
+                            id: account.id ?? '',
+                            userType: account.entityType ?? '',
+                          );
+                        },
+                        childCount: accounts.length,
+                      ),
+                    ),
+                  ),
               ],
             );
           },

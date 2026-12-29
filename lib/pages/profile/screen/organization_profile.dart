@@ -66,6 +66,8 @@ class _OrganizationProfileProfileState
     return Scaffold(
       backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
       appBar: AppBar(
+        title: const Text('Organization Profile'),
+        centerTitle: true,
         leading: GestureDetector(
           onTap: () => Navigator.pop(context),
           child: Icon(
@@ -105,7 +107,9 @@ class _OrganizationProfileProfileState
                     const Center(child: GradientCircularProgressIndicator())
                   else if (state.userPostModel.isEmpty)
                     Padding(
-                      padding: EdgeInsets.symmetric(vertical: 120.heightMultiplier),
+                      padding: EdgeInsets.symmetric(
+                        vertical: 120.heightMultiplier,
+                      ),
                       child: const Center(
                         child: EmptyDataWidget(title: "No Post Found!"),
                       ),
@@ -115,8 +119,7 @@ class _OrganizationProfileProfileState
                       final post = state.userPostModel[index];
 
                       return VisibilityDetector(
-                        key: Key(
-                            'org_post_${post.postId ?? index}'),
+                        key: Key('org_post_${post.postId ?? index}'),
 
                         /// 👇 SAME AUTOPLAY LOGIC FROM HOMESCREEN
                         onVisibilityChanged: (info) {

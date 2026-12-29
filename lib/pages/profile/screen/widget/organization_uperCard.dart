@@ -6,6 +6,9 @@ import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
 import 'package:around_you/utils/image_loader.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:around_you/pages/home/domain/home_cubit.dart';
+import 'package:around_you/core/api_client/api_client.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class OrganizationProfileUpperCard extends StatelessWidget {
@@ -13,7 +16,6 @@ class OrganizationProfileUpperCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final companyListIndex = [
       'Shopping and Lifestyle',
       'Food and Beverage',
@@ -36,6 +38,11 @@ class OrganizationProfileUpperCard extends StatelessWidget {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
         final isDark = context.isDarkMode;
+        final org = state.organizationProfileModel?.profile?.firstOrNull;
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        final canFollow = uid != null && org?.organizationId != null &&
+            uid != org?.organizationId &&
+            context.watch<HomeCubit>().state.userType == UserType.user;
         return Padding(
           padding: EdgeInsets.all(16.widthMultiplier),
           child: Column(
@@ -50,7 +57,7 @@ class OrganizationProfileUpperCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(
                           100.radiusMultiplier,
                         ),
-                        child: ImageLoader.cachedNetworkImage(
+                        child: ImageLoader.profileAvatar(
                           state
                                   .organizationProfileModel
                                   ?.profile
@@ -223,6 +230,26 @@ class OrganizationProfileUpperCard extends StatelessWidget {
                   ),
                 ],
               ),
+              12.toVerticalSizedBox,
+              Row(
+                children: [
+                  _stat('Followers', org?.followers),
+                  _stat('Map opens', org?.mapsOpens),
+                  _stat('Views', org?.views),
+                ],
+              ),
+              if (canFollow) ...[
+                8.toVerticalSizedBox,
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: org?.isFollowing == null || state.apiStatus != ApiStatus.success
+                        ? null
+                        : () => context.read<ProfileCubit>().toggleOrganizationFollowV2(),
+                    child: Text(org?.isFollowing == true ? 'Following' : org?.isFollowing == false ? 'Follow' : '—'),
+                  ),
+                ),
+              ],
               if ((state
                           .organizationProfileModel
                           ?.profile
@@ -247,6 +274,13 @@ class OrganizationProfileUpperCard extends StatelessWidget {
       },
     );
   }
+
+  Widget _stat(String label, int? value) => Expanded(
+    child: Column(children: [
+      Text(value?.toString() ?? '—', style: CustomTextStyle.body2B()),
+      Text(label, style: CustomTextStyle.body4R()),
+    ]),
+  );
 
   Widget interestWidget(String title) {
     return Container(

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:around_you/constants/constants.dart';
+import 'package:around_you/utils/storage_utils.dart';
 import 'package:around_you/core/api_client/api_client.dart';
 import 'package:around_you/pages/chat/domain/chat_state.dart';
 import 'package:around_you/pages/chat/model/chat_guard_model.dart';
@@ -119,7 +121,6 @@ class ChatCubit extends Cubit<ChatState> {
   /// which keeps a mixed inbox from paying for rows nobody is looking at.
   List<String> _visibleInboxPeerIds() {
     final tabType = switch (state.tabIndex) {
-      1 => 'blogger',
       2 => 'organization',
       _ => 'user',
     };
@@ -164,11 +165,15 @@ class ChatCubit extends Cubit<ChatState> {
     emit(state.copyWith(chatGuard: {...state.chatGuard, ...results}));
   }
   void clearHomeCubit() {
+    _allChats = [];
+    _guardCache.clear();
+    _guardCachedAt.clear();
+    _unreadInFlight.clear();
     emit(ChatState.init());
   }
 
   void onTabIndex(int index) {
-    emit(state.copyWith(tabIndex: index));
+    emit(state.copyWith(tabIndex: index == 2 ? 2 : 0));
     _filterChatsByUserType();
     unawaited(refreshInboxChatGuards());
   }
@@ -188,11 +193,30 @@ class ChatCubit extends Cubit<ChatState> {
     return '${sorted[0]}_${sorted[1]}';
   }
 
+  Future<String?> _allowedPeerType() async {
+    final role = await SecureStorage.instance.read(AppStrings.userType);
+    if (role == 'user') return 'organization';
+    if (role == 'organization') return 'user';
+    return null;
+  }
+
   // --- START CHAT (create if doesn't exist) ---
   Future<String> startChat(String otherUserId, String userType) async {
+    final allowedPeer = await _allowedPeerType();
+    if (allowedPeer == null || userType != allowedPeer ||
+        otherUserId.isEmpty || state.currentUserId.isEmpty ||
+        otherUserId == state.currentUserId) {
+      throw StateError('Only user–organization chats are supported.');
+    }
     final chatId = _generateChatId(state.currentUserId, otherUserId);
     final chatRef = FirebaseFirestore.instance.collection('chats').doc(chatId);
 
+    // The inbox already loaded and validated this existing conversation.
+    // Keep the permission check at the caller; avoid a duplicate document read.
+    if (_allChats.any((chat) => chat['chatId'] == chatId &&
+        chat['otherUserId'] == otherUserId && chat['userType'] == allowedPeer)) {
+      return chatId;
+    }
     final doc = await chatRef.get(const GetOptions(source: Source.server));
 
     if (!doc.exists) {
@@ -239,6 +263,7 @@ class ChatCubit extends Cubit<ChatState> {
               }
 
               if (snapshot.docs.isEmpty) {
+                _allChats = [];
                 emit(
                   state.copyWith(
                     chatDetails: [],
@@ -297,6 +322,7 @@ class ChatCubit extends Cubit<ChatState> {
         return;
       }
 
+      final allowedPeer = await _allowedPeerType();
       final userCache = <String, Map<String, dynamic>>{};
       final futures =
           snapshot.docs.map((doc) async {
@@ -321,14 +347,16 @@ class ChatCubit extends Cubit<ChatState> {
               }
 
               final otherUserData = userCache[otherUserId]!;
+              if (allowedPeer == null || otherUserId == state.currentUserId ||
+                  otherUserData['type'] != allowedPeer) return null;
 
               // Get unread count for this chat
-              final unreadCount = await _getUnreadCount(doc.id);
+              final unreadCount = await _getUnreadCount(doc.id, otherUserId);
 
               // Safely get status and userType
               final status = data['status'] as Map<String, dynamic>? ?? {};
               final otherUserStatus = status[otherUserId] ?? {};
-              final userType = data['userType'];
+              final userType = otherUserData['type'];
 
               return {
                 'chatId': doc.id,
@@ -376,18 +404,7 @@ class ChatCubit extends Cubit<ChatState> {
       // would stall the inbox behind a network call.
       unawaited(refreshInboxChatGuards());
 
-      // Apply current search filter if active
-      final finalChatList =
-          _searchQuery.isEmpty
-              ? chatWithDetails
-              : _filterChatsBySearch(chatWithDetails, _searchQuery);
-
-      emit(
-        state.copyWith(
-          chatDetails: finalChatList,
-          chatLoading: ApiStatus.success,
-        ),
-      );
+      emit(state.copyWith(chatLoading: ApiStatus.success));
     } catch (e) {
       emit(state.copyWith(error: e.toString(), chatLoading: ApiStatus.failed));
     }
@@ -413,41 +430,48 @@ class ChatCubit extends Cubit<ChatState> {
   // Search method
   void searchChats() {
     deBouncer(() {
-      final filteredChats = _filterChatsBySearch(
-        _allChats,
-        state.searchText.text.trim(),
-      );
+      _searchQuery = state.searchText.text.trim();
       _filterChatsByUserType();
-
-      emit(state.copyWith(chatDetails: filteredChats));
     });
   }
 
   // Clear search
   void clearSearch() {
     _searchQuery = '';
-    emit(
-      state.copyWith(
-        chatDetails: _allChats,
-        searchText: TextEditingController(),
-      ),
-    );
+    state.searchText.clear();
+    _filterChatsByUserType();
   }
 
   // --- GET UNREAD COUNT ---
-  Future<int> _getUnreadCount(String chatId) async {
-    try {
-      final unreadMessages =
-          await FirebaseFirestore.instance
-              .collection('chats')
-              .doc(chatId)
-              .collection('messages')
-              .where('senderId', isNotEqualTo: state.currentUserId)
-              .where('readBy.${state.currentUserId}', isNull: true)
-              .get();
+  final Map<String, Future<int>> _unreadInFlight = {};
 
-      return unreadMessages.docs.length;
+  Future<int> _getUnreadCount(String chatId, String peerId) async {
+    final viewer = state.currentUserId;
+    final key = '$viewer:$chatId';
+    final existing = _unreadInFlight[key];
+    if (existing != null) return existing;
+    final request = _readUnreadCount(chatId, peerId, viewer);
+    _unreadInFlight[key] = request;
+    try {
+      return await request;
+    } finally {
+      if (identical(_unreadInFlight[key], request)) _unreadInFlight.remove(key);
+    }
+  }
+
+  Future<int> _readUnreadCount(String chatId, String peerId, String viewer) async {
+    try {
+      // Two-party chats: fetch only the peer's messages using one indexed field.
+      // A missing readBy entry is unread; no per-user composite index needed.
+      final messages = await FirebaseFirestore.instance
+          .collection('chats').doc(chatId).collection('messages')
+          .where('senderId', isEqualTo: peerId).get();
+      return messages.docs.where((doc) {
+        final readBy = doc.data()['readBy'];
+        return readBy is! Map || readBy[viewer] == null;
+      }).length;
     } catch (e) {
+      debugPrint('[CHAT] Unread count failed: $e');
       return 0;
     }
   }
@@ -546,6 +570,7 @@ class ChatCubit extends Cubit<ChatState> {
               return;
             }
 
+            final allowedPeer = await _allowedPeerType();
             final userCache = <String, Map<String, dynamic>>{};
 
             final futures =
@@ -567,6 +592,8 @@ class ChatCubit extends Cubit<ChatState> {
                   }
 
                   final otherUserData = userCache[otherUserId]!;
+                  if (allowedPeer == null || otherUserId == state.currentUserId ||
+                      otherUserData['type'] != allowedPeer) return null;
 
                   return {
                     'chatId': doc.id,
@@ -583,7 +610,7 @@ class ChatCubit extends Cubit<ChatState> {
 
             emit(
               state.copyWith(
-                requests: requestsWithDetails,
+                requests: requestsWithDetails.whereType<Map<String, dynamic>>().toList(),
                 chatLoading: ApiStatus.success,
               ),
             );
@@ -761,6 +788,7 @@ class ChatCubit extends Cubit<ChatState> {
   void listenToMessages(String chatId) {
     _messagesSub?.cancel();
     _messageCreatedAt.clear();
+    emit(state.copyWith(messages: const [], messagesLoading: ApiStatus.loading));
 
     _messagesSub = FirebaseFirestore.instance
         .collection('chats')
@@ -885,16 +913,6 @@ class ChatCubit extends Cubit<ChatState> {
                       status == 'pending');
             }).toList();
         break;
-      case 1:
-        filteredChats =
-            _allChats.where((chat) {
-              final status = chat['status'];
-              return chat['userType'] == 'blogger' &&
-                  (status == 'accepted' ||
-                      status == 'requested' ||
-                      status == 'pending');
-            }).toList();
-        break;
       case 2:
         filteredChats =
             _allChats.where((chat) {
@@ -906,7 +924,7 @@ class ChatCubit extends Cubit<ChatState> {
             }).toList();
         break;
       default:
-        filteredChats = _allChats;
+        filteredChats = [];
     }
 
     if (_searchQuery.isNotEmpty) {

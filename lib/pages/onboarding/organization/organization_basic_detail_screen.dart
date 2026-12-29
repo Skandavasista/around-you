@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:around_you/constants/constants.dart';
 import 'package:around_you/constants/image_path.dart';
 import 'package:around_you/core/api_client/api_client.dart';
 import 'package:around_you/core/user_notifier/user_cubit.dart';
@@ -15,7 +14,6 @@ import 'package:around_you/shared/enums/button_size_enum.dart';
 import 'package:around_you/shared/models/custom_button_props_model.dart';
 import 'package:around_you/shared/widgets/buttons/custom_button_widget.dart';
 import 'package:around_you/shared/widgets/common_post_widget.dart';
-import 'package:around_you/shared/widgets/dropdown/app_dropdown.dart';
 import 'package:around_you/shared/widgets/buttons/app_clickable.dart';
 import 'package:around_you/shared/widgets/organization/organization_verification_dialogs.dart';
 import 'package:around_you/shared/extensions/common_extentions.dart';
@@ -101,24 +99,6 @@ class _OrganizationBasicDetailScreen1State
   Widget build(BuildContext context) {
     final OnboardingCubit onboardingCubit = context.read<OnboardingCubit>();
     final isDark = context.isDarkModeOn;
-    final companyTypeIndex = [
-      'Shopping and Lifestyle',
-      'Food and Beverage',
-      'Health and Beauty',
-      'Home and Livings',
-      'Education and Training',
-      kOrganizationTypeRealEstateAndPg,
-      'Automotive',
-      'Technology and IT',
-      'Travel and Tourism',
-      'Sports and Outdoor',
-      'Arts and Entertainment',
-      'Pet Care and Animal Care',
-      'Non - Profit and Community',
-      'Events and Exhibitions',
-      'Fitness and Recreation',
-      'Others',
-    ];
     // final companyListIndex = [
     //   'Digital Marketing Specialist',
     //   'Social Media Manager ',
@@ -239,12 +219,13 @@ class _OrganizationBasicDetailScreen1State
                               ),
                             ),
                           ],
-                          30.toVerticalSizedBox,
+                          20.toVerticalSizedBox,
                           CustomTextFieldWithLabel(
                             controller: state.companyName.value,
                             contentPadding: EdgeInsets.all(16.heightMultiplier),
                             disableBorder: true,
                             hint: 'Organization Name',
+                            title: 'Organization Name',
                             textCapitalization: TextCapitalization.words,
                             controllerTextStyle: CustomTextStyle.body2B(
                               color:
@@ -270,7 +251,7 @@ class _OrganizationBasicDetailScreen1State
 
                           Padding(
                             padding: EdgeInsets.symmetric(
-                              vertical: 24.heightMultiplier,
+                              vertical: 16.heightMultiplier,
                             ),
                             child: CustomTextFieldWithLabel(
                               controller: state.companyPhoneNumber.value,
@@ -286,6 +267,7 @@ class _OrganizationBasicDetailScreen1State
                               ),
                               disableBorder: true,
                               hint: 'Phone Number (Optional)',
+                            title: 'Phone Number (Optional)',
                               inputType: TextInputType.phone,
 
                               inputFormatters: [
@@ -317,6 +299,7 @@ class _OrganizationBasicDetailScreen1State
                                     ? AppColors.neutral01
                                     : AppColors.neutral07,
                             hint: 'Email',
+                            title: 'Email',
                             controllerTextStyle: CustomTextStyle.body2B(
                               color:
                                   isDark
@@ -338,12 +321,13 @@ class _OrganizationBasicDetailScreen1State
                                       : AppColors.neutral05,
                             ),
                           ),
-                          24.toVerticalSizedBox,
+                          16.toVerticalSizedBox,
                           CustomTextFieldWithLabel(
                             controller: state.companyHandle.value,
                             contentPadding: EdgeInsets.all(16.heightMultiplier),
                             disableBorder: true,
                             hint: 'Organization Handle',
+                            title: 'Organization Handle',
                             errorText: state.companyHandle.error,
                             suffix: NameAvailabilityIcon(state.nameAvailability),
                             controllerTextStyle: CustomTextStyle.body2B(
@@ -429,49 +413,13 @@ class _OrganizationBasicDetailScreen1State
                               ),
                             ),
                           ],
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 24.heightMultiplier,
-                            ),
-                            child: AppDropdown(
-                              iconColor:
-                                  isDark
-                                      ? AppColors.neutral09
-                                      : AppColors.neutral01,
-                              hintText: 'Company type',
-                              borderColor:
-                                  isDark
-                                      ? AppColors.neutral09
-                                      : Colors.transparent,
-
-                              list: companyTypeIndex,
-                              selectedValue:
-                                  state.companyType.value.isEmpty
-                                      ? null
-                                      : state.companyType.value,
-                              callback: (dynamic value) {
-                                onboardingCubit.onCompanyTypeChanged(
-                                  value,
-                                  companyTypeIndex.indexOf(value),
-                                );
-                              },
-                              fillColor:
-                                  isDark
-                                      ? AppColors.neutral01
-                                      : AppColors.neutral07,
-                              hintTextStyle: CustomTextStyle.body2B(
-                                color:
-                                    isDark
-                                        ? AppColors.neutral07
-                                        : AppColors.neutral05,
-                              ),
-                            ),
-                          ),
+                          16.toVerticalSizedBox,
                           CustomTextFieldWithLabel(
                             controller: state.companyBio.value,
                             contentPadding: EdgeInsets.all(16.heightMultiplier),
                             disableBorder: true,
                             hint: 'Bio...',
+                            title: 'About your organization',
                             maxLines: 6,
                             controllerTextStyle: CustomTextStyle.body2B(
                               color:
@@ -494,9 +442,7 @@ class _OrganizationBasicDetailScreen1State
                                       : AppColors.neutral05,
                             ),
                           ),
-                          24.toVerticalSizedBox,
-                          // if (state.companyType.value !=
-                          //     kOrganizationTypeRealEstateAndPg) ...[
+                          16.toVerticalSizedBox,
                           Text(
                             'Organization location',
                             style: CustomTextStyle.body2B(
@@ -752,13 +698,13 @@ class _OrganizationBasicDetailScreen1State
                           ),
                           8.toVerticalSizedBox,
                           Text(
-                            'Your posts will be visible to users within a 20 km radius of your business location. Users who come within this 20 km range will also be able to see your posts',
+                            'Your posts are visible to everyone! Users within 20 km of your business location, including those who travel into this radius, can discover your posts.',
                             style: CustomTextStyle.body4R(
                               color: AppColors.primary01,
                             ),
                           ),
                           // ],
-                          // 24.toVerticalSizedBox,
+                          // 16.toVerticalSizedBox,
                           // CustomTextFieldWithLabel(
                           //   controller: state.companyWebsiteUrl.value,
                           //   contentPadding: EdgeInsets.all(16.heightMultiplier),
@@ -786,7 +732,7 @@ class _OrganizationBasicDetailScreen1State
                           //             : AppColors.neutral05,
                           //   ),
                           // ),
-                          // 24.toVerticalSizedBox,
+                          // 16.toVerticalSizedBox,
                           // CustomTextFieldWithLabel(
                           //   controller: state.companyContactPersonName.value,
                           //   contentPadding: EdgeInsets.all(16.heightMultiplier),
@@ -817,7 +763,7 @@ class _OrganizationBasicDetailScreen1State
 
                           // Padding(
                           //   padding: EdgeInsets.symmetric(
-                          //     vertical: 24.heightMultiplier,
+                          //     vertical: 16.heightMultiplier,
                           //   ),
                           //   child: AppDropdown(
                           //     iconColor:
@@ -851,7 +797,7 @@ class _OrganizationBasicDetailScreen1State
                           //     ),
                           //   ),
                           // ),
-                          24.toVerticalSizedBox,
+                          16.toVerticalSizedBox,
                         ],
                       ),
                     ),
@@ -881,16 +827,13 @@ class _OrganizationBasicDetailScreen1State
                     props: CustomButtonPropsModel(
                       text: LocaleKeys.continues.tr(),
                       isLoading: state.companyProfileApiStatus.isLoading,
-                      // Disable until an organization type is selected (default
-                      // index is -1, prevents sending type: 0) AND the handle is
-                      // confirmed available.
+                      // Disable until the handle is confirmed available.
                       // containAdultContent first: the picture is already
                       // uploaded by the time the check returns, so this is
                       // what stops it becoming the live profile photo.
                       isDisabled:
                           state.containAdultContent ||
                           state.profilePhotoScanPending ||
-                          state.companyTypeIndex < 0 ||
                           state.nameAvailability != NameAvailability.available,
                       onPressed: () {
                         onboardingCubit.createCompanyProfile();

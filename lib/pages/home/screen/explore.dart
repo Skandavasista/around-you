@@ -7,7 +7,6 @@ import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/router/routes.dart';
 import 'package:around_you/shared/extensions/common_extentions.dart';
-import 'package:around_you/shared/widgets/loader/gradient_loader.dart';
 import 'package:around_you/style/constants/app_colors.dart';
 import 'package:around_you/style/constants/custom_text_style.dart';
 import 'package:around_you/utils/image_loader.dart';
@@ -39,326 +38,185 @@ class ExploreScreen extends StatefulWidget {
 
 class _ExploreScreenState extends State<ExploreScreen> {
   final ScrollController _scrollController = ScrollController();
+  late final HomeCubit _home;
+  int _filter = 0;
+  bool _openingProfile = false;
 
   @override
   void initState() {
     super.initState();
-    // Start every visit with a clean search field + results. Otherwise the
-    // previous query and its results persist in the cubit across navigation.
-    context.read<HomeCubit>().clearExploreSearch();
+    _home = context.read<HomeCubit>();
+    _home.clearExploreSearch();
     _scrollController.addListener(_onScroll);
   }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_onScroll);
+    _home.cancelExploreSearch();
     _scrollController.dispose();
     super.dispose();
   }
 
   void _onScroll() {
     if (!_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    if (position.pixels >= position.maxScrollExtent - 300) {
-      context.read<HomeCubit>().onSearch(isLoadMore: true);
+    final p = _scrollController.position;
+    if (p.maxScrollExtent > 0 && p.pixels >= p.maxScrollExtent - 240) {
+      _home.onSearch(isLoadMore: true);
+    }
+  }
+
+  Future<void> _open(ExplorePage item, String query) async {
+    final state = _home.state;
+    final id = item.id?.trim() ?? '';
+    final type = item.userType?.trim().toLowerCase();
+    if (_openingProfile || id.isEmpty ||
+        state.exploreApiStatus != ApiStatus.success ||
+        state.searchQuery != query || state.searchController.text.trim() != query ||
+        !state.exploreResult.any((e) => e.id == item.id && e.userType == item.userType) ||
+        (type != 'user' && type != 'organization')) return;
+    _openingProfile = true;
+    FocusScope.of(context).unfocus();
+    try {
+      await AppRoutes.appRouter.push(Routes.profile,
+        extra: type == 'user'
+          ? ProfileParms(userId: id, myProfile: false)
+          : ProfileParms(organizationId: id, myProfile: false));
+    } finally {
+      _openingProfile = false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
+    final dark = context.isDarkMode;
+    final bg = dark ? const Color(0xFF080808) : Colors.white;
+    final surface = dark ? const Color(0xFF171717) : const Color(0xFFF5F6F5);
+    final ink = dark ? Colors.white : const Color(0xFF171717);
+    final muted = dark ? const Color(0xFFA0A0A0) : const Color(0xFF666666);
+    final border = dark ? const Color(0xFF303030) : const Color(0xFFE2E5E2);
+    final green = AppColors.primary01;
     return Scaffold(
-      backgroundColor: isDark ? Colors.black : AppColors.neutral09,
-      appBar: AppBar(
-        centerTitle: false,
-        backgroundColor: isDark ? Colors.black : AppColors.neutral09,
-        scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text("Explore", style: CustomTextStyle.heading3M()),
-      ),
-      body: SafeArea(
-        // Bottom inset only: keeps anything pinned to the bottom - a Continue
-        // button, an input bar, a sign-in link - clear of the system navigation
-        // bar. top is false because the top inset is already handled.
-        top: false,
-        child: BlocBuilder<HomeCubit, HomeState>(
-          builder: (context, state) {
-            return Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 16.widthMultiplier,
-                    vertical: 12.heightMultiplier,
-                  ),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color:
-                          isDark
-                              ? const Color(0xFF1A1A1A)
-                              : AppColors.neutral08,
-                      borderRadius: BorderRadius.circular(30.radiusMultiplier),
-                      border: Border.all(
-                        color:
-                            isDark
-                                ? AppColors.primary01.withValues(alpha: 0.5)
-                                : AppColors.neutral07,
-                        width: 1.2,
-                      ),
-                    ),
-                    child: TextField(
-                      controller: state.searchController,
-                      style: CustomTextStyle.body2R(
-                        color:
-                            isDark ? AppColors.neutral09 : AppColors.neutral01,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: "Search users, organizations or bloggers",
-                        hintStyle: CustomTextStyle.body2R(
-                          color: AppColors.neutral05,
-                        ),
-                        prefixIcon: Padding(
-                          padding: EdgeInsets.all(14.widthMultiplier),
-                          child: Icon(
-                            Icons.search_rounded,
-                            color:
-                                isDark
-                                    ? AppColors.neutral05
-                                    : AppColors.neutral04,
-                            size: 22,
-                          ),
-                        ),
-                        border: InputBorder.none,
-                        contentPadding: EdgeInsets.symmetric(
-                          vertical: 14.heightMultiplier,
-                        ),
-                      ),
-                      onChanged: (value) {
-                        context.read<HomeCubit>().onSearchChanged();
-                      },
-                    ),
-                  ),
+      backgroundColor: bg,
+      appBar: AppBar(backgroundColor: bg, foregroundColor: ink,
+        elevation: 0, scrolledUnderElevation: 0, centerTitle: false,
+        title: const Text('Search', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: SafeArea(top: false, child: BlocBuilder<HomeCubit, HomeState>(
+        builder: (context, state) {
+          final query = state.searchController.text.trim();
+          final current = state.searchQuery == query;
+          final loading = query.isNotEmpty && (!current || state.exploreApiStatus == ApiStatus.loading);
+          final failed = current && state.exploreApiStatus == ApiStatus.failed;
+          final results = current && !loading && !failed && query.isNotEmpty
+            ? state.exploreResult.where((e) {
+                final type = e.userType?.trim().toLowerCase();
+                return (e.id?.trim().isNotEmpty ?? false) &&
+                    (type == 'user' || type == 'organization') &&
+                    (_filter == 0 || (_filter == 1 && type == 'user') ||
+                    (_filter == 2 && type == 'organization'));
+              }).toList() : <ExplorePage>[];
+          return Column(children: [
+            Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: TextField(
+                controller: state.searchController,
+                textInputAction: TextInputAction.search,
+                style: TextStyle(color: ink, fontSize: 15),
+                onChanged: (_) { _home.onSearchChanged(); },
+                onSubmitted: (_) => _home.onSearch(),
+                decoration: InputDecoration(
+                  filled: true, fillColor: surface,
+                  hintText: 'Search people or organizations',
+                  hintStyle: TextStyle(color: muted, fontSize: 14),
+                  prefixIcon: Icon(Icons.search_rounded, color: green),
+                  suffixIcon: query.isEmpty ? null : IconButton(
+                    tooltip: 'Clear search', icon: Icon(Icons.close_rounded, color: muted),
+                    onPressed: _home.clearExploreSearch),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: border)),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: border)),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: green)),
                 ),
-                _AskAroundYouAiCard(isDark: isDark),
-                Expanded(
-                  child:
-                      state.getPostApiStatus.isLoading
-                          ? Center(child: GradientCircularProgressIndicator())
-                          : state.exploreResult.isEmpty
-                          ? _emptyState(
-                            isDark,
-                            hasQuery:
-                                state.searchController.text.trim().isNotEmpty,
-                          )
-                          : ListView.separated(
-                            controller: _scrollController,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: 16.widthMultiplier,
-                              vertical: 8.heightMultiplier,
-                            ),
-                            itemCount:
-                                state.exploreResult.length +
-                                (state.searchLoadingMore ? 1 : 0),
-                            separatorBuilder: (_, index) =>
-                                index >= state.exploreResult.length - 1
-                                    ? const SizedBox.shrink()
-                                    : Divider(
-                                      color:
-                                          isDark
-                                              ? AppColors.neutral02.withValues(
-                                                alpha: 0.3,
-                                              )
-                                              : AppColors.neutral07,
-                                      height: 1,
-                                    ),
-                            itemBuilder: (context, index) {
-                              // Footer loader while the next page is fetched.
-                              if (index >= state.exploreResult.length) {
-                                return Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: 16.heightMultiplier,
-                                  ),
-                                  child: const Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                );
-                              }
-                              final item = state.exploreResult[index];
-                              return _userTile(
-                                context: context,
-                                isDark: isDark,
-                                profileImage: item.userProfile ?? '',
-                                name: item.fullName ?? '',
-                                userName: item.userName ?? '',
-                                userType: item.userType ?? '',
-                                onTap: () {
-                                  if (item.userType == 'User') {
-                                    AppRoutes.appRouter.push(
-                                      Routes.profile,
-                                      extra: ProfileParms(
-                                        userId: item.id ?? '',
-                                        myProfile: false,
-                                      ),
-                                    );
-                                  } else if (item.userType == 'Organization') {
-                                    AppRoutes.appRouter.push(
-                                      Routes.organizationProfile,
-                                      extra: item.id ?? '',
-                                    );
-                                  } else if (item.userType == 'Blogger') {
-                                    AppRoutes.appRouter.push(
-                                      Routes.bloggerProfile,
-                                      extra: item.id ?? '',
-                                    );
-                                  }
-                                },
-                              );
-                            },
-                          ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+              )),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(children: List.generate(3, (i) => Expanded(
+                flex: i == 2 ? 2 : 1,
+                child: Padding(padding: EdgeInsets.only(right: i == 2 ? 0 : 8),
+                  child: ChoiceChip(
+                    label: SizedBox(width: double.infinity, child: Text(
+                      ['All', 'People', 'Organizations'][i], textAlign: TextAlign.center,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: _filter == i ? Colors.white : ink))),
+                    selected: _filter == i, showCheckmark: false,
+                    selectedColor: green, backgroundColor: surface,
+                    side: BorderSide(color: _filter == i ? green : border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    onSelected: (_) {
+                      setState(() => _filter = i);
+                      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+                    },
+                  ))))),
+            ),
+            const SizedBox(height: 10),
+            if (query.isEmpty) _AskAroundYouAiCard(isDark: dark),
+            Expanded(child: loading
+              ? ListView.builder(padding: const EdgeInsets.all(16), itemCount: 5,
+                  itemBuilder: (_, __) => Container(height: 72, margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(14)),
+                    child: Row(children: [CircleAvatar(radius: 22, backgroundColor: border), const SizedBox(width: 12),
+                      Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [Container(height: 10, width: 130, color: border), const SizedBox(height: 9), Container(height: 8, width: 88, color: border)]))])))
+              : failed ? _message(Icons.error_outline, 'Search unavailable', 'Please try again.', ink, muted,
+                  action: TextButton(onPressed: () => _home.onSearch(), child: const Text('Retry')))
+              : results.isEmpty ? _message(Icons.person_search_outlined,
+                  query.isEmpty ? 'Find people and organizations' : 'No matching results',
+                  query.isEmpty ? 'Enter a name or username to get started.' : 'Try another name or category.', ink, muted,
+                  action: query.isNotEmpty && state.searchHasMore ? TextButton(
+                    onPressed: state.searchLoadingMore ? null : () => _home.onSearch(isLoadMore: true),
+                    child: Text(state.searchLoadingMore ? 'Loading...' : 'Load more results')) : null)
+              : ListView.builder(controller: _scrollController,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  itemCount: results.length + 2,
+                  itemBuilder: (context, index) {
+                    if (index == 0) return Padding(padding: const EdgeInsets.only(bottom: 12),
+                      child: Text('Search results', style: TextStyle(color: muted, fontWeight: FontWeight.w600)));
+                    if (index == results.length + 1) return state.searchLoadingMore
+                      ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+                      : state.searchHasMore ? TextButton(onPressed: () => _home.onSearch(isLoadMore: true), child: const Text('Load more results')) : const SizedBox.shrink();
+                    final item = results[index - 1];
+                    final name = item.fullName?.trim() ?? '';
+                    final handle = item.userName?.trim() ?? '';
+                    final org = item.userType?.trim().toLowerCase() == 'organization';
+                    return Padding(key: ValueKey('${item.userType}:${item.id}'), padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(color: surface, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: border)),
+                        child: InkWell(borderRadius: BorderRadius.circular(14), onTap: () => _open(item, query),
+                          child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+                            ClipOval(child: ImageLoader.profileAvatar(item.userProfile, width: 46, height: 46, fit: BoxFit.cover)),
+                            const SizedBox(width: 12),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(name.isEmpty ? handle : name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 15)),
+                              if (handle.isNotEmpty) Text(handle.startsWith('@') ? handle : '@$handle', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: muted, fontSize: 12)),
+                              const SizedBox(height: 4), Text(org ? 'Organization' : 'Person', style: TextStyle(color: dark ? green : const Color(0xFF247A20), fontSize: 11)),
+                            ])),
+                            Icon(Icons.chevron_right_rounded, color: muted),
+                          ])))));
+                  })),
+          ]);
+        },
+      )),
     );
   }
 
-  Widget _emptyState(bool isDark, {bool hasQuery = false}) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 120.widthMultiplier,
-            height: 120.widthMultiplier,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color:
-                    isDark
-                        ? AppColors.neutral05.withValues(alpha: 0.4)
-                        : AppColors.neutral06,
-                width: 1.5,
-              ),
-            ),
-            child: Icon(
-              hasQuery
-                  ? Icons.person_search_outlined
-                  : Icons.account_circle_outlined,
-              size: 60.widthMultiplier,
-              color: AppColors.primary01,
-            ),
-          ),
-          Container(
-            width: 80.widthMultiplier,
-            height: 6.heightMultiplier,
-            margin: EdgeInsets.only(top: 4.heightMultiplier),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(3),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary01.withValues(alpha: 0.5),
-                  blurRadius: 20,
-                  spreadRadius: 6,
-                ),
-              ],
-            ),
-          ),
-          32.toVerticalSizedBox,
-          Text(
-            hasQuery
-                ? "No results found"
-                : "Search users, organizations\nor bloggers",
-            textAlign: TextAlign.center,
-            style: CustomTextStyle.heading3M(
-              color: isDark ? AppColors.neutral09 : AppColors.neutral01,
-            ),
-          ),
-          12.toVerticalSizedBox,
-          Text(
-            hasQuery
-                ? "We couldn't find any people, organizations\nor bloggers matching your search."
-                : "Find people, organizations and bloggers near you.",
-            textAlign: TextAlign.center,
-            style: CustomTextStyle.body3R(color: AppColors.neutral05),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _userTile({
-    required BuildContext context,
-    required bool isDark,
-    required String profileImage,
-    required String name,
-    required String userName,
-    required String userType,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8.radiusMultiplier),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 10.heightMultiplier),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(50.radiusMultiplier),
-              child: ImageLoader.cachedNetworkImage(
-                profileImage,
-                width: 48.widthMultiplier,
-                height: 48.widthMultiplier,
-                fit: BoxFit.cover,
-              ),
-            ),
-            12.toHorizontalSizedBox,
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: CustomTextStyle.body2M(
-                      color:
-                          isDark ? AppColors.neutral09 : AppColors.neutral01,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  2.toVerticalSizedBox,
-                  Text(
-                    '@$userName',
-                    style: CustomTextStyle.body3R(
-                      color: AppColors.neutral05,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: 10.widthMultiplier,
-                vertical: 4.heightMultiplier,
-              ),
-              decoration: BoxDecoration(
-                color: AppColors.primary01.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20.radiusMultiplier),
-              ),
-              child: Text(
-                userType,
-                style: CustomTextStyle.body4R(
-                  color: AppColors.primary01,
-                ).copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  Widget _message(IconData icon, String title, String subtitle, Color ink, Color muted, {Widget? action}) {
+    return Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: Column(
+      mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 52, color: AppColors.primary01), const SizedBox(height: 16),
+        Text(title, textAlign: TextAlign.center, style: TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 18)),
+        const SizedBox(height: 8), Text(subtitle, textAlign: TextAlign.center, style: TextStyle(color: muted)),
+        if (action != null) action,
+      ])));
   }
 }
-
 
 /// Shortcut from Explore into Around You AI.
 ///

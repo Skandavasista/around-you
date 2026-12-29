@@ -13,6 +13,37 @@ abstract class ApiRoute {
   static const baseURL = devURL;
   // static const baseURL = ngRok;
   // static const mainURL = '$baseURL/ops-consumer/api/v1';
+  // v2 routes verified against the supplied backend snapshot.
+  static const v2Stage1 = '$baseURL/users/stage1';
+  static const v2Stage2 = '$baseURL/users/stage2';
+  static const v2TravelStage1 = '$baseURL/users/travel/stage1';
+  static const v2TravelStage2 = '$baseURL/users/travel/stage2';
+  static const v2Post = '$baseURL/users/postv2';
+  static const v2ViewEvents = '$baseURL/users/engagement/events';
+  static const v2MapOpens = '$baseURL/users/engagement/map-opens';
+  static const v2SharePost = '$baseURL/users/share_post';
+  static const v2WhatsNew = '$baseURL/users/whats_new';
+  static const v2NeedHelp = '$baseURL/users/need_help';
+  static const v2Memory = '$baseURL/users/drop_a_memory_v2_posts';
+  static const v2OrganizationPost = '$baseURL/orgs/postsv2';
+  static const v2Reach = '$baseURL/users/reach';
+  static const v2RankChip = '$baseURL/users/rank_chip';
+  static const v2LocalReach = '$baseURL/users/local_reach';
+  static const v2TravelLocalReach = '$baseURL/users/travel/local_reach';
+  static const v2ProfileHeader = '$baseURL/users/profile_header';
+  static const v2MyProfileHeader = '$baseURL/users/my_profile_header';
+  static const v2ProfileStats = '$baseURL/users/profile_stats';
+  static const v2Following = '$baseURL/users/following_users';
+  static const v2FollowUser = '$baseURL/users/follow';
+  static const v2FollowOrg = '$baseURL/users/follow_organization';
+  static const v2LiveNotify = '$baseURL/users/live_notify';
+  static const v2UserComments = '$baseURL/users/commentsv2';
+  static const v2UserReplies = '$baseURL/users/comment_repliesv2';
+  static const v2UserOrgComments = '$baseURL/users/org_commentsv2';
+  static const v2UserOrgReplies = '$baseURL/users/org_comment_repliesv2';
+  static const v2OrgComments = '$baseURL/orgs/commentsv2';
+  static const v2OrgReplies = '$baseURL/orgs/comment_repliesv2';
+
   static const suggestUserName = '$baseURL/users/suggest';
   static const checkUserName = '$baseURL/users/check';
   static const assignUserRole = '$baseURL/users/assign-role';

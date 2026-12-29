@@ -27,6 +27,8 @@ import 'package:google_maps_flutter/google_maps_flutter.dart' show LatLng;
 
 class ProfileState extends Equatable {
   final ApiStatus apiStatus;
+  final Map<String, dynamic> v2Header;
+  final ApiStatus v2HeaderStatus;
   final UserProfileModel? userProfileModel;
   final BloggerProfileModel? bloggerProfileModel;
   final OrganizationProfileModel? organizationProfileModel;
@@ -127,6 +129,8 @@ class ProfileState extends Equatable {
   final ApiStatus deleteApiStatus;
   ProfileState({
     required this.apiStatus,
+    this.v2Header = const {},
+    this.v2HeaderStatus = ApiStatus.int,
     this.userProfileModel,
     this.bloggerProfileModel,
     this.organizationProfileModel,
@@ -282,6 +286,8 @@ class ProfileState extends Equatable {
     );
   }
   ProfileState copyWith({
+    Map<String, dynamic>? v2Header,
+    ApiStatus? v2HeaderStatus,
     ApiStatus? apiStatus,
     UserProfileModel? userProfileModel,
     BloggerProfileModel? bloggerProfileModel,
@@ -364,6 +370,8 @@ class ProfileState extends Equatable {
   }) {
     return ProfileState(
       apiStatus: apiStatus ?? this.apiStatus,
+      v2Header: v2Header ?? this.v2Header,
+      v2HeaderStatus: v2HeaderStatus ?? this.v2HeaderStatus,
       userProfileModel: userProfileModel ?? this.userProfileModel,
       bloggerProfileModel: bloggerProfileModel ?? this.bloggerProfileModel,
       organizationProfileModel:
@@ -467,6 +475,8 @@ class ProfileState extends Equatable {
 
   @override
   List<Object?> get props => [
+    v2Header,
+    v2HeaderStatus,
     apiStatus,
     userProfileModel,
     bloggerProfileModel,

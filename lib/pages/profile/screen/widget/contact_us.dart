@@ -63,10 +63,7 @@ class _ContactSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: CustomTextStyle.body2M(color: AppColors.neutral12),
-        ),
+        Text(title, style: CustomTextStyle.body2M(color: AppColors.neutral12)),
         6.toVerticalSizedBox,
         Text(value, style: CustomTextStyle.body2R()),
       ],

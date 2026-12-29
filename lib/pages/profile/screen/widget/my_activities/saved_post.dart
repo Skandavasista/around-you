@@ -1,4 +1,6 @@
 import 'package:around_you/core/api_client/api_client.dart';
+import 'package:around_you/pages/home/domain/home_cubit.dart';
+import 'package:around_you/constants/constants.dart';
 import 'package:around_you/pages/profile/domain/profile_cubit.dart';
 import 'package:around_you/pages/profile/domain/profile_state.dart';
 import 'package:around_you/responsive/app_screen_util.dart';
@@ -41,6 +43,12 @@ class _SavedPostState extends State<SavedPost> {
   }
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
@@ -73,6 +81,17 @@ class _SavedPostState extends State<SavedPost> {
             }
 
             final post = state.userPostModel[index];
+            final cubit = context.read<ProfileCubit>();
+            final home = context.read<HomeCubit>();
+            final id = post.postId ?? '';
+            final author = post.userId ?? '';
+            final own = home.isMe(author);
+            final userViewer = home.state.userType == UserType.user;
+            Future<void> result(Future<bool> operation, String failure) async {
+              if (!await operation && mounted) {
+                ScaffoldMessenger.of(this.context).showSnackBar(SnackBar(content: Text(failure)));
+              }
+            }
 
             return VisibilityDetector(
               key: Key('save_post_${post.postId ?? index}'),
@@ -101,80 +120,21 @@ class _SavedPostState extends State<SavedPost> {
                   videoController = ctrl;
                 },
 
-                /// BLOCK
-                onBlock: () {
-                  context.read<ProfileCubit>().onBlockUser(
-                    bloggerId: post.userId ?? '',
-                    index: index,
-                  );
-                },
-
-                /// DELETE POST
-                deletePost: () {
-                  context.read<ProfileCubit>().deletePost(
-                    index: index,
-                    postId: post.postId ?? '',
-                  );
-                },
-
-                /// UNSAVE POST
-                onUnsave: () {
-                  context.read<ProfileCubit>().onUnsaveUserPost(
-                    postId: post.postId ?? '',
-                    index: index,
-                    fromSave: true,
-                  );
-                },
-
-                /// FOLLOW
-                onFollow: () {
-                  context.read<ProfileCubit>().followUser(
-                    bloggerId: post.userId ?? '',
-                    isFollow: true,
-                  );
-                },
-
-                /// UNFOLLOW
-                onUnFollow: () {
-                  context.read<ProfileCubit>().followUser(
-                    bloggerId: post.userId ?? '',
-                    isFollow: false,
-                  );
-                },
-
-                /// SAVE
-                onSave: () {
-                  context.read<ProfileCubit>().onSaveUserPost(
-                    postId: post.postId ?? '',
-                    postType: post.userType,
-                    index: index,
-                  );
-                },
+                onBlock: userViewer && !own && author.isNotEmpty ? () => result(cubit.removePreviewPost(id, post.userType, block: true), 'Unable to block account.') : null,
+                deletePost: userViewer && own && post.userType == 'user' ? () => result(cubit.removePreviewPost(id, post.userType, block: false), 'Unable to delete post.') : null,
+                onUnsave: () => result(cubit.togglePreviewSave(id, post.userType, removeWhenUnsaved: true), 'Unable to remove saved post.'),
+                onSave: () => result(cubit.togglePreviewSave(id, post.userType), 'Unable to save post.'),
+                onFollow: userViewer && !own && author.isNotEmpty ? () => result(cubit.setPreviewFollow(id, post.userType, true), 'Unable to follow account.') : null,
+                onUnFollow: userViewer && !own && author.isNotEmpty ? () => result(cubit.setPreviewFollow(id, post.userType, false), 'Unable to unfollow account.') : null,
 
                 /// UPVOTE
-                onUpvote: () {
-                  final isUpvote = !(post.isUserUpVoted ?? false);
-
-                  context.read<ProfileCubit>().onLiked(
-                    index,
-                    post.postId ?? '',
-                    isUpvote,
+                onUpvote: () async {
+                  final success = await context.read<ProfileCubit>().togglePreviewLike(
+                    post.postId ?? '', post.userType,
                   );
-
-                  if (post.userType == 'user') {
-                    context.read<ProfileCubit>().upVotedUserPost(
-                      post.postId ?? '',
-                      isUpvote,
-                    );
-                  } else if (post.userType == 'organization') {
-                    context.read<ProfileCubit>().upVotedUserOrgsPost(
-                      post.postId ?? '',
-                      isUpvote,
-                    );
-                  } else if (post.userType == 'blogger') {
-                    context.read<ProfileCubit>().upVotedUserBlogsPost(
-                      post.postId ?? '',
-                      isUpvote,
+                  if (!success && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Unable to update like. Please try again.')),
                     );
                   }
                 },

@@ -1,193 +1,207 @@
+import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:around_you/constants/constants.dart';
-import 'package:around_you/constants/image_path.dart';
 import 'package:around_you/core/user_notifier/user_cubit.dart';
 import 'package:around_you/pages/home/domain/home_cubit.dart';
 import 'package:around_you/pages/home/domain/home_state.dart';
-import 'package:around_you/pages/home/screen/widget/custom_home_drawer_tile.dart';
-import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/router/routes.dart';
-import 'package:around_you/shared/enums/button_size_enum.dart';
-import 'package:around_you/shared/extensions/common_extentions.dart';
-import 'package:around_you/shared/models/custom_button_props_model.dart';
-import 'package:around_you/shared/widgets/buttons/custom_button_widget.dart';
-import 'package:around_you/style/constants/app_colors.dart';
-import 'package:around_you/style/constants/custom_text_style.dart';
-import 'package:around_you/utils/image_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+/// Around You drawer with light and dark theme support.
 class CustomDrawer extends StatelessWidget {
   const CustomDrawer({super.key});
 
+  static const _green = Color(0xFF32B526);
+
+  void _navigate(BuildContext context, String route) {
+    Navigator.of(context).pop();
+    AppRoutes.appRouter.push(route);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isDartMode = context.isDarkMode;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark ? const Color(0xFF080808) : Colors.white;
+    final tile = isDark ? const Color(0xFF1D1D1F) : const Color(0xFFF4F4F4);
+    final foreground = isDark ? Colors.white : const Color(0xFF161616);
+    final muted = isDark ? const Color(0xFFA7A7AA) : const Color(0xFF666666);
+    final divider = isDark ? const Color(0xFF28282A) : const Color(0xFFE5E5E5);
     return Drawer(
-      width: 280.widthMultiplier,
-      backgroundColor: isDartMode ? AppColors.neutral01 : AppColors.neutral09,
+      width: MediaQuery.sizeOf(context).width * 0.78,
+      backgroundColor: background,
+      surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-      child: BlocBuilder<HomeCubit, HomeState>(
-        builder: (context, state) {
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                height: 262.heightMultiplier,
-                width: double.infinity,
-                decoration: BoxDecoration(gradient: AppGradients.blueGradient),
-                child: Center(
-                  child: ImageLoader.asset(
-                    ImagePath.logo,
-                    height: 152.heightMultiplier,
-                    width: 145.widthMultiplier,
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 12, 18),
+              child: Row(
+                children: [
+                  Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: 'Around ', style: TextStyle(color: foreground)),
+                      const TextSpan(text: 'You', style: TextStyle(color: _green)),
+                    ]),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                   ),
-                ),
-              ),
-              16.toVerticalSizedBox,
-              if (context.read<HomeCubit>().state.userType ==
-                  UserType.user) ...[
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24.widthMultiplier),
-                  child: Text(
-                    "Activity",
-                    style: CustomTextStyle.body2M(color: AppColors.neutral12),
-                  ),
-                ),
-
-                CustomHomeDrawerTile(
-                  imageIconPath: ImagePath.user,
-                  title: "My Activity",
-                  onTap: () {
-                    AppRoutes.appRouter.push(Routes.myActivities);
-                  },
-                ),
-                // Gives the Settings heading below the same breathing room the
-                // Activity heading gets from the spacer under the logo —
-                // without it Settings butts straight against this tile, which
-                // only carries 8px of bottom padding.
-                //
-                // Inside this block on purpose: organization and blogger
-                // accounts skip the whole Activity section, and Settings then
-                // follows the logo spacer directly, which is already correct.
-                16.toVerticalSizedBox,
-              ],
-
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24.widthMultiplier),
-                child: Text(
-                  "Settings",
-                  style: CustomTextStyle.body2M(color: AppColors.neutral12),
-                ),
-              ),
-
-              CustomHomeDrawerTile(
-                imageIconPath: ImagePath.setting,
-                title: "Your Settings",
-                onTap: () {
-                  AppRoutes.appRouter.push(Routes.settings);
-                },
-              ),
-              // Padding(
-              //   padding: EdgeInsets.symmetric(horizontal: 24.widthMultiplier),
-              //   child: Text(
-              //     "Support",
-              //     style: CustomTextStyle.body2M(color: AppColors.neutral12),
-              //   ),
-              // ),
-
-              // CustomHomeDrawerTile(
-              //   imageIconPath: ImagePath.link,
-              //   title: "Help Center",
-              //   onTap: () {},
-              // ),
-              // Padding(
-              //   padding: EdgeInsets.symmetric(horizontal: 24.widthMultiplier),
-              //   child: Text(
-              //     "About",
-              //     style: CustomTextStyle.body2M(color: AppColors.neutral12),
-              //   ),
-              // ),
-
-              // CustomHomeDrawerTile(
-              //   imageIconPath: ImagePath.vector,
-              //   title: "About us",
-              //   onTap: () {
-              //     AppRoutes.appRouter.push(Routes.unBlockUser);
-              //   },
-              // ),
-              // CustomHomeDrawerTile(
-              //   imageIconPath: ImagePath.undo,
-              //   title: "Privacy policy",
-              //   onTap: () {},
-              //   backImageIconPath: ImagePath.tlink,
-              // ),
-              // CustomHomeDrawerTile(
-              //   imageIconPath: ImagePath.undo,
-              //   title: "Terms and Condition",
-              //   onTap: () {},
-              //   backImageIconPath: ImagePath.tlink,
-              // ),
-              // CustomHomeDrawerTile(
-              //   imageIconPath: ImagePath.support,
-              //   title: "Contact us",
-              //   onTap: () {},
-              // ),
-              if (context.read<HomeCubit>().state.userType == UserType.user)
-                CustomHomeDrawerTile(
-                  imageIconPath: ImagePath.podium,
-                  title: "Public LeaderBoard",
-                  onTap: () {
-                    AppRoutes.appRouter.push(Routes.leaderBoard);
-                  },
-                ),
-
-              CustomHomeDrawerTile(
-                imageIconPath: ImagePath.podium,
-                iconData: Icons.dark_mode_outlined,
-                title: "Dark Mode",
-                onTap: () {
-                  // AppRoutes.appRouter.push(Routes.leaderBoard);
-                },
-              ),
-
-              const Spacer(),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24.widthMultiplier),
-                child: CustomButtonWidget(
-                  props: CustomButtonPropsModel(
-                    text: "",
-                    onPressed: () {
-                      context.read<UserCubit>().logOut();
-                    },
-                    buttonSize: ButtonSize.medium,
-                    buttonType: ButtonType.primary,
-                    radius: 100.radiusMultiplier,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          "Log out ",
-                          style: CustomTextStyle.body2B(
-                            color: AppColors.neutral09,
-                          ),
-                        ),
-                        ImageLoader.assetSvg(
-                          ImagePath.logout,
-                          color: AppColors.neutral09,
-                        ),
-                      ],
+                  const Spacer(),
+                  Material(
+                    color: tile,
+                    shape: const CircleBorder(),
+                    child: IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      tooltip: 'Close menu',
+                      icon: Icon(Icons.close, color: foreground, size: 19),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
                     ),
                   ),
+                ],
+              ),
+            ),
+            BlocBuilder<HomeCubit, HomeState>(
+              builder: (context, state) {
+                if (state.userType != UserType.user) {
+                  return const SizedBox.shrink();
+                }
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Material(
+                    color: tile,
+                    borderRadius: BorderRadius.circular(13),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _navigate(context, Routes.leaderBoard),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+                        child: Row(children: [
+                          Icon(Icons.emoji_events_outlined, color: isDark ? const Color(0xFFFFCE32) : const Color(0xFF997000), size: 21),
+                          const SizedBox(width: 14),
+                          Expanded(child: Text('Public Leaderboard', style: TextStyle(color: foreground, fontWeight: FontWeight.w700, fontSize: 14))),
+                          Icon(Icons.chevron_right, color: muted, size: 20),
+                        ]),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 22),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Divider(color: divider, height: 1),
+            ),
+            const SizedBox(height: 22),
+            BlocBuilder<HomeCubit, HomeState>(
+              builder: (context, state) {
+                if (state.userType != UserType.user) return const SizedBox.shrink();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _SectionLabel('ACTIVITY'),
+                    const SizedBox(height: 8),
+                    _DrawerAction(
+                      icon: Icons.history,
+                      label: 'My Activity',
+                      onTap: () => _navigate(context, Routes.myActivities),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
+                );
+              },
+            ),
+            const _SectionLabel('SETTINGS'),
+            const SizedBox(height: 8),
+            _DrawerAction(
+              icon: Icons.settings_outlined,
+              label: 'Your Settings',
+              onTap: () => _navigate(context, Routes.settings),
+            ),
+            _DrawerAction(
+              icon: Icons.dark_mode_outlined,
+              label: 'Dark Mode',
+              trailing: Switch.adaptive(
+                value: isDark,
+                activeColor: _green,
+                onChanged: (value) {
+                  if (value) {
+                    AdaptiveTheme.of(context).setDark();
+                  } else {
+                    AdaptiveTheme.of(context).setLight();
+                  }
+                },
+              ),
+              onTap: () {
+                if (isDark) {
+                  AdaptiveTheme.of(context).setLight();
+                } else {
+                  AdaptiveTheme.of(context).setDark();
+                }
+              },
+            ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+              child: Material(
+                color: tile,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => context.read<UserCubit>().logOut(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                    child: Row(children: [
+                      const Icon(Icons.logout_rounded, color: _green, size: 20),
+                      const SizedBox(width: 14),
+                      Expanded(child: Text('Log out', style: TextStyle(color: foreground, fontSize: 14, fontWeight: FontWeight.w600))),
+                      Icon(Icons.chevron_right, color: muted, size: 19),
+                    ]),
+                  ),
                 ),
               ),
-              32.toVerticalSizedBox,
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Text(label, style: TextStyle(color: isDark ? const Color(0xFF96969B) : const Color(0xFF666666), fontSize: 11, fontWeight: FontWeight.w500)),
+    );
+  }
+}
+
+class _DrawerAction extends StatelessWidget {
+  const _DrawerAction({required this.icon, required this.label, required this.onTap, this.trailing});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      minLeadingWidth: 24,
+      dense: true,
+      leading: Icon(icon, color: isDark ? const Color(0xFFD8D8DC) : const Color(0xFF444444), size: 21),
+      title: Text(label, style: TextStyle(color: isDark ? Colors.white : const Color(0xFF161616), fontSize: 14, fontWeight: FontWeight.w500)),
+      trailing: trailing,
+      onTap: onTap,
     );
   }
 }

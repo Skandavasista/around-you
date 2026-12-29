@@ -1,18 +1,10 @@
-import 'package:around_you/constants/image_path.dart';
-import 'package:around_you/core/api_client/api_client.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:around_you/pages/home/domain/home_cubit.dart';
+import 'package:around_you/utils/image_loader.dart';
 import 'package:around_you/pages/profile/domain/profile_cubit.dart';
-import 'package:around_you/pages/profile/domain/profile_state.dart';
 import 'package:around_you/pages/profile/screen/profile.dart';
-import 'package:around_you/responsive/app_screen_util.dart';
 import 'package:around_you/router/app_routes.dart';
 import 'package:around_you/router/routes.dart';
-import 'package:around_you/shared/extensions/common_extentions.dart';
-import 'package:around_you/shared/widgets/empty_data_widget.dart';
-import 'package:around_you/shared/widgets/loader/gradient_loader.dart';
-import 'package:around_you/style/constants/app_colors.dart';
-import 'package:around_you/style/constants/custom_text_style.dart';
-import 'package:around_you/utils/image_loader.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -30,415 +22,439 @@ class LeadershipBoardParms {
 }
 
 class LeaderboardScreen extends StatefulWidget {
+  const LeaderboardScreen({super.key});
+
   @override
-  _LeaderboardScreenState createState() => _LeaderboardScreenState();
+  State<LeaderboardScreen> createState() => _LeaderboardScreenState();
 }
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
-  int selectedPeriod = 1;
-  final now = DateTime.now();
+  static const bg = Color(0xFF090909);
+  static const panel = Color(0xFF171717);
+  static const green = Color(0xFF32B526);
+  String _selected = 'monthly';
+  int _request = 0;
+  bool _loading = true, _failed = false;
+  List<Map<String, dynamic>> _users = [];
+  Map<String, dynamic> _you = {};
+  final Set<String> _pending = {};
+  bool? _notify;
+  bool _notifyBusy = false;
+  bool _wasCurrent = false;
+  bool _notifyReloadPending = false;
+
   @override
-  initState() {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final current = ModalRoute.of(context)?.isCurrent ?? true;
+    if (current && !_wasCurrent) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _wasCurrent) _loadNotify();
+      });
+    }
+    _wasCurrent = current;
+  }
+
+  void _finishNotify() {
+    if (!mounted) return;
+    setState(() => _notifyBusy = false);
+    if (_notifyReloadPending) {
+      _notifyReloadPending = false;
+      if (_wasCurrent) _loadNotify();
+    }
+  }
+
+  Future<void> _loadNotify() async {
+    if (_notifyBusy) { _notifyReloadPending = true; return; }
+    setState(() => _notifyBusy = true);
+    try {
+      final value = await context.read<ProfileCubit>().profileRepository.getLiveNotifyV2();
+      debugPrint('[LIVE_NOTIFY] leaderboard GET notify=$value');
+      if (mounted) setState(() => _notify = value);
+    } catch (_) {
+      if (mounted) setState(() => _notify = null);
+    } finally {
+      _finishNotify();
+    }
+  }
+
+  Future<void> _registerNotify() async {
+    if (_notifyBusy) return;
+    final previous = _notify;
+    if (previous == null) { await _loadNotify(); return; }
+    final repo = context.read<ProfileCubit>().profileRepository;
+    setState(() => _notifyBusy = true);
+    try {
+      final confirmed = await repo.setLiveNotifyV2(!previous);
+      debugPrint('[LIVE_NOTIFY] leaderboard PUT requested=${!previous} confirmed=$confirmed');
+      if (!mounted) return;
+      setState(() => _notify = confirmed);
+      if (confirmed == previous) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Notification preference was not changed. Please retry.')));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _notify = null);
+        _notifyReloadPending = true;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Unable to update notification preference. Please retry.')));
+      }
+    } finally {
+      _finishNotify();
+    }
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([_load(), _loadNotify()]);
+  }
+
+
+  @override
+  void initState() {
     super.initState();
-    context.read<ProfileCubit>().onDateFilterChanged(0);
-    context.read<ProfileCubit>().clearLeaderShipBoard();
-    context.read<ProfileCubit>().getUserLeaderShip();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    final period = _selected;
+    setState(() { _loading = true; _failed = false; _users = []; _you = {}; });
+    try {
+      final data = await context.read<ProfileCubit>().profileRepository.getReachV2(period);
+      final users = (data['creators'] as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final you = Map<String, dynamic>.from(data['you'] as Map);
+      if (!mounted || request != _request) return;
+      setState(() { _users = users; _you = you; _loading = false; });
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() { _loading = false; _failed = true; });
+    }
+  }
+
+  Future<void> _follow(Map<String, dynamic> user) async {
+    final id = user['user_id'] as String;
+    if (_pending.contains(id)) return;
+    final profile = context.read<ProfileCubit>();
+    final home = context.read<HomeCubit>();
+    final next = user['is_following'] != true;
+    setState(() => _pending.add(id));
+    try {
+      await profile.profileRepository.followProfileV2(id, next);
+      if (!home.isClosed) home.syncConfirmedFollow(id, 'user', next);
+      if (!profile.isClosed) await profile.refreshAfterFeedFollow(id);
+      if (mounted) await _load();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unable to update following. Please try again.')));
+    } finally {
+      if (mounted) setState(() => _pending.remove(id));
+    }
+  }
+
+  Widget _followButton(Map<String, dynamic> user) {
+    final id = user['user_id'];
+    if (id is! String || id.isEmpty || id == FirebaseAuth.instance.currentUser?.uid) return const SizedBox.shrink();
+    return TextButton(onPressed: _pending.contains(id) ? null : () => _follow(user), child: Text(user['is_following'] == true ? 'Following' : 'Follow', style: const TextStyle(color: green, fontSize: 11)));
+  }
+
+  String _name(Map<String, dynamic> u) => (u['full_name'] ?? u['username'] ?? '').toString();
+  String _stats(Map<String, dynamic> u) => "${u['followers']} followers · ${u['maps']} maps · ${u['views']} views";
+  Widget _at(int rank) {
+    final matches = _users.where((u) => u['rank'] == rank);
+    return matches.isEmpty ? const SizedBox.shrink() : _podium(matches.first);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF363f2c),
-      appBar: AppBar(backgroundColor: const Color(0xFF363f2c), elevation: 0),
-      body: SafeArea(
-        // Bottom inset only: keeps anything pinned to the bottom - a Continue
-        // button, an input bar, a sign-in link - clear of the system navigation
-        // bar. top is false because the top inset is already handled.
-        top: false,
-        child: BlocBuilder<ProfileCubit, ProfileState>(
-          builder: (context, state) {
-            final users = state.leaderShipParms;
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
+    appBar: AppBar(backgroundColor: bg, foregroundColor: Colors.white, centerTitle: true, title: const Text('Top creators', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+    bottomNavigationBar: _you.isEmpty ? null : _stickyRanking(),
+    body: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(12,4,12,10), child: Container(padding: const EdgeInsets.all(3), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(12)), child: Row(children: [_period('Weekly','weekly'), _period('Monthly','monthly'), _period('All time','alltime')]))),
+      if (_loading) const Expanded(child: Center(child: CircularProgressIndicator(color: green)))
+      else if (_failed) Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(12,0,12,16), children: [_promotionRewards(), Center(child: TextButton(onPressed: _load, child: const Text('Unable to load rankings. Retry', style: TextStyle(color: green))))]))
+      else Expanded(child: RefreshIndicator(onRefresh: _refresh, child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(12,0,12,16), children: [
+        _promotionRewards(),
+        if (_users.isEmpty) const Center(child: Text('No creators found', style: TextStyle(color: Colors.white70)))
+        else ...[Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: _at(2)), const SizedBox(width: 6), Expanded(child: _at(1)), const SizedBox(width: 6), Expanded(child: _at(3))]), const SizedBox(height: 14), for (final u in _users.where((u) => (u['rank'] as num) > 3)) _ranking(u)],
+      ]))),
+    ]),
+  );
 
-            return Column(
-              children: [
-                Container(
-                  margin: EdgeInsets.symmetric(horizontal: 20.widthMultiplier),
-                  decoration: BoxDecoration(
-                    color: Color(0xFF2c3129),
-                    borderRadius: BorderRadius.circular(12.radiusMultiplier),
-                  ),
-                  child: Row(
-                    children: [
-                      _buildPeriodTab("All Time", 0, state.leaderFilter == 0),
-                      _buildPeriodTab("Daily", 1, state.leaderFilter == 1),
-                      _buildPeriodTab("Monthly", 2, state.leaderFilter == 2),
-                      _buildPeriodTab("Yearly", 3, state.leaderFilter == 3),
-                    ],
-                  ),
-                ),
-                if (state.leaderShipApiStatus.isLoading) ...[
-                  GradientCircularProgressIndicator(),
-                ],
-                if (users.isEmpty) ...[
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: 200.heightMultiplier,
-                    ),
-                    child: Center(
-                      child: EmptyDataWidget(title: "No Data Found!"),
-                    ),
-                  ),
-                ],
+  Widget _stickyRanking() => SafeArea(top: false, child: Container(margin: const EdgeInsets.all(10), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: const Color(0xFF102B0E), borderRadius: BorderRadius.circular(12), border: Border.all(color: green)), child: Row(children: [Text(_you['rank'] == null ? 'Unranked' : "#${_you['rank']}", style: const TextStyle(color: green, fontWeight: FontWeight.bold)), const SizedBox(width: 8), Expanded(child: Text("You · ${_you['points_to_move_up']} points to move up", style: const TextStyle(color: Colors.white70, fontSize: 11))), Text('${_you['score']}', style: const TextStyle(color: green, fontWeight: FontWeight.bold))])));
 
-                20.toVerticalSizedBox,
-                if (users.isNotEmpty)
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final w = constraints.maxWidth;
-                        final firstSize = 64.widthMultiplier;
-                        final sideSize = 57.widthMultiplier;
-                        final labelWidth = 90.widthMultiplier;
-
-                        // Podium asset uses 40px horizontal inset — slot centers
-                        // are fractions of (w - 80), not of full width.
-                        const podiumPad = 40.0;
-                        final assetW = w - podiumPad * 2;
-
-                        // Tuned from design (360px); side slots between first
-                        // pass and inward nudge so they sit in the column centers.
-                        const centerSlot = 0.507;
-                        const leftSlot = 0.212;
-                        const rightSlot = 0.810;
-
-                        double slotCenterX(double assetFrac) =>
-                            podiumPad + assetW * assetFrac;
-
-                        double leftForSlot(double size, double assetFrac) =>
-                            (slotCenterX(assetFrac) - size / 2).clamp(
-                              0.0,
-                              w - size,
-                            );
-
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.all(40.0),
-                              child: ImageLoader.asset(
-                                ImagePath.leaderships,
-                                width: double.maxFinite,
-                              ),
-                            ),
-                            Positioned(
-                              left: w * 0.19,
-                              right: w * 0.12,
-                              top: 16.widthMultiplier,
-                              child: ImageLoader.asset(ImagePath.goldMedal),
-                            ),
-                            if (users.isNotEmpty) ...[
-                              Positioned(
-                                left: leftForSlot(firstSize, centerSlot),
-                                top: 72.widthMultiplier,
-                                child: _PodiumAvatar(
-                                  imageUrl: users[0].profilePic,
-                                  size: firstSize,
-                                  isPodiumSlot: true,
-                                ),
-                              ),
-                              Positioned(
-                                left: leftForSlot(labelWidth, centerSlot),
-                                top: 150.widthMultiplier,
-                                width: labelWidth,
-                                child: Text(
-                                  users[0].fullName.formattedName,
-                                  style: CustomTextStyle.body2M(
-                                    color: AppColors.neutral09,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                            if (users.length > 1) ...[
-                              Positioned(
-                                left: leftForSlot(sideSize, leftSlot),
-                                top: 121.widthMultiplier,
-                                child: _PodiumAvatar(
-                                  imageUrl: users[1].profilePic,
-                                  size: sideSize,
-                                  isPodiumSlot: true,
-                                ),
-                              ),
-                              Positioned(
-                                left: leftForSlot(labelWidth, leftSlot),
-                                top: 181.widthMultiplier,
-                                width: labelWidth,
-                                child: Text(
-                                  users[1].fullName.formattedName,
-                                  style: CustomTextStyle.body2M(
-                                    color: AppColors.neutral09,
-                                  ).copyWith(fontSize: 12),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                            if (users.length > 2) ...[
-                              Positioned(
-                                left: leftForSlot(sideSize, rightSlot),
-                                top: 121.widthMultiplier,
-                                child: _PodiumAvatar(
-                                  imageUrl: users[2].profilePic,
-                                  size: sideSize,
-                                  isPodiumSlot: true,
-                                ),
-                              ),
-                              Positioned(
-                                left: leftForSlot(labelWidth, rightSlot),
-                                top: 181.widthMultiplier,
-                                width: labelWidth,
-                                child: Text(
-                                  users[2].fullName.formattedName,
-                                  style: CustomTextStyle.body2M(
-                                    color: AppColors.neutral09,
-                                  ).copyWith(fontSize: 12),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-
-                            Positioned(
-                              top: 240.widthMultiplier,
-                              right: 0,
-                              left: 0,
-                              bottom: 0,
-                              child: Container(
-                                decoration: const BoxDecoration(
-                                  color: Colors.black,
-                                  borderRadius: BorderRadius.vertical(
-                                    top: Radius.circular(20),
-                                  ),
-                                ),
-                                child: ListView.builder(
-                                  padding: const EdgeInsets.all(20),
-                                  itemCount: users.length,
-                                  itemBuilder: (context, index) {
-                                    final user = users[index];
-                                    final position = index + 1;
-
-                                    return GestureDetector(
-                                      onTap: () {
-                                        AppRoutes.appRouter.push(
-                                          Routes.profile,
-                                          extra: ProfileParms(
-                                            userId: user.userId,
-                                            bloggerId: '',
-                                            organizationId: '',
-                                          ),
-                                        );
-                                      },
-                                      child: Container(
-                                        margin: const EdgeInsets.only(
-                                          bottom: 8,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color:
-                                              user.fullName == "You"
-                                                  ? const Color(0xFF536724)
-                                                  : const Color(0xFF252728),
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Text(
-                                              position.toString(),
-                                              style: CustomTextStyle.body2B(
-                                                color: AppColors.neutral09,
-                                              ).copyWith(
-                                                fontSize: 12.textMultiplier,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 16),
-                                            _PodiumAvatar(
-                                              imageUrl: user.profilePic,
-                                              size: 32.widthMultiplier,
-                                            ),
-                                            const SizedBox(width: 16),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    user.fullName,
-                                                    style:
-                                                        CustomTextStyle.body2M(
-                                                          color:
-                                                              AppColors
-                                                                  .neutral09,
-                                                        ).copyWith(
-                                                          fontSize:
-                                                              12.textMultiplier,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                  ),
-                                                  Text(
-                                                    "Memory Dropped : ${user.memoriesDropped}",
-                                                    style:
-                                                        CustomTextStyle.body4M(
-                                                          color:
-                                                              AppColors
-                                                                  .neutral09,
-                                                        ).copyWith(
-                                                          fontSize:
-                                                              10.textMultiplier,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            if (index == 0)
-                                              Text(
-                                                "Wanderer",
-                                                style: CustomTextStyle.body4M(
-                                                  color: Color(0XFF00CCE3),
-                                                ),
-                                              ),
-                                            if (index == 1)
-                                              Text(
-                                                "Story Weaver",
-                                                style: CustomTextStyle.body4M(
-                                                  color: Color(0XFFB2B2B2),
-                                                ),
-                                              ),
-                                            if (index == 2)
-                                              Text(
-                                                "Echo Legend",
-                                                style: CustomTextStyle.body4M(
-                                                  color: Color(0XFFAFE401),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
+  Widget _promotionRewards() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: panel,
+        border: Border.all(color: Colors.white10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(color: const Color(0xFF173019), borderRadius: BorderRadius.circular(9)),
+              child: const Icon(Icons.card_giftcard, color: green, size: 18),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Monthly Amazon vouchers for the Top 3 creators starting January 19, with exclusive brand invitations and collaboration opportunities coming soon!', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+              SizedBox(height: 4),
+              Text('COMING SOON', style: TextStyle(color: green, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: .6)),
+            ])),
+          ]),
+          const SizedBox(height: 10),
+          Row(children: [
+            _rewardTile('1st', '₹2,500', const Color(0xFFFFC84B)),
+            const SizedBox(width: 6),
+            _rewardTile('2nd', '₹1,500', const Color(0xFFBFC4CE)),
+            const SizedBox(width: 6),
+            _rewardTile('3rd', '₹1,000', const Color(0xFFCB874E)),
+          ]),
+          const SizedBox(height: 9),
+          if (_notify == true)
+            Semantics(
+              button: true,
+              enabled: !_notifyBusy,
+              hint: 'Tap to turn off notifications',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: _notifyBusy ? null : _registerNotify,
+                child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF173019),
+                border: Border.all(color: green),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.check_circle_outline, color: green, size: 18),
+                const SizedBox(width: 8),
+                Flexible(child: Text(_notifyBusy ? 'Please wait…' : "Thank You! We'll notify you when it's live.", textAlign: TextAlign.center, style: const TextStyle(color: green, fontSize: 12, fontWeight: FontWeight.w700))),
+              ]),
+            )))
+          else
+            SizedBox(width: double.infinity, child: OutlinedButton(
+              style: OutlinedButton.styleFrom(backgroundColor: const Color(0xFF202020), foregroundColor: Colors.white, side: const BorderSide(color: Colors.white12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+              onPressed: _notifyBusy ? null : _registerNotify,
+              child: Text(_notifyBusy ? 'Please wait…' : _notify == null ? 'Retry notification preference' : "Notify me when it's Live", textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            )),
+        ],
       ),
     );
   }
 
-  Widget _buildPeriodTab(String text, int index, bool isSelected) {
+  Widget _rewardTile(String rank, String amount, Color medal) {
+    return Expanded(child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
+      decoration: BoxDecoration(color: const Color(0xFF1C1C1C), borderRadius: BorderRadius.circular(8)),
+      child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.circle, color: medal, size: 6),
+          const SizedBox(width: 4),
+          Text(rank, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+        ]),
+        const SizedBox(height: 3),
+        Text(amount, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800)),
+      ]),
+    ));
+  }
+
+  Widget _period(String label, String index) {
+    final active = index == _selected;
     return Expanded(
-      child: GestureDetector(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
         onTap: () {
-          context.read<ProfileCubit>().onDateFilterChanged(index);
+          if (_selected == index) return;
+          setState(() => _selected = index);
+          _load();
         },
         child: Container(
-          padding: EdgeInsets.symmetric(vertical: 16.heightMultiplier),
-          margin: EdgeInsets.symmetric(
-            vertical: 6.heightMultiplier,
-            horizontal: 2.widthMultiplier,
-          ),
+          padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF373837) : Colors.transparent,
-            borderRadius: BorderRadius.circular(12.radiusMultiplier),
+            color: active ? green : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
           ),
           child: Text(
-            text,
+            label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: isSelected ? Colors.white : Colors.white70,
+              color: Colors.white,
               fontSize: 12,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+              fontWeight: active ? FontWeight.bold : FontWeight.w500,
             ),
           ),
         ),
       ),
     );
   }
-}
 
-/// Circular profile image — square clip + [BoxFit.cover] for all slots.
-class _PodiumAvatar extends StatelessWidget {
-  final String imageUrl;
-  final double size;
+  void _openProfile(String id) {
+    AppRoutes.appRouter.push(
+      Routes.profile,
+      extra: ProfileParms(userId: id, bloggerId: '', organizationId: ''),
+    );
+  }
 
-  /// Draw image slightly larger inside the clip (podium white ring on asset).
-  final bool isPodiumSlot;
-
-  const _PodiumAvatar({
-    required this.imageUrl,
-    required this.size,
-    this.isPodiumSlot = false,
-  });
-
-  static const _bg = Color(0xFF2c3129);
-
-  @override
-  Widget build(BuildContext context) {
-    final hasUrl = imageUrl.trim().isNotEmpty;
-    final overscan = isPodiumSlot ? 1.15 : 1.0;
-
-    return SizedBox(
+  Widget _avatar(String name, String url, double size, Color border) {
+    return Container(
       width: size,
       height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: border, width: 2),
+        color: const Color(0xFF15341A),
+      ),
       child: ClipOval(
-        clipBehavior: Clip.antiAlias,
-        child: ColoredBox(
-          color: _bg,
-          child:
-              hasUrl
-                  ? Center(
-                    child: SizedBox(
-                      width: size * overscan,
-                      height: size * overscan,
-                      child: CachedNetworkImage(
-                        imageUrl: imageUrl,
-                        fit: BoxFit.cover,
-                        placeholder: (_, __) => const ColoredBox(color: _bg),
-                        errorWidget: (_, __, ___) => _fallbackLogo(),
-                      ),
-                    ),
-                  )
-                  : _fallbackLogo(),
-        ),
+        child: ImageLoader.profileAvatar(url, width: size, height: size),
       ),
     );
   }
 
-  Widget _fallbackLogo() {
-    return Center(
-      child: ImageLoader.asset(
-        ImagePath.logo,
-        width: size * 0.5,
-        height: size * 0.5,
-        fit: BoxFit.contain,
+  Widget _podium(Map<String, dynamic> u) {
+    final name = _name(u), image = (u['profile_pic'] ?? '').toString(), id = u['user_id'].toString();
+    final rank = u['rank'] as int;
+    final score = u['score'].toString();
+    final medal =
+        rank == 1
+            ? const Color(0xFFFFCB45)
+            : rank == 2
+            ? const Color(0xFFC5C9D0)
+            : const Color(0xFFCE8649);
+    return InkWell(
+      onTap: () => _openProfile(id),
+      child: Column(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomCenter,
+            children: [
+              _avatar(name, image, rank == 1 ? 62 : 54, medal),
+              Positioned(
+                bottom: -7,
+                child: CircleAvatar(
+                  radius: 10,
+                  backgroundColor: medal,
+                  child: Text(
+                    '$rank',
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 3),
+            decoration: BoxDecoration(
+              color: panel,
+              border: Border.all(color: rank == 1 ? green : Colors.white12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  score,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17,
+                  ),
+                ),
+                const Text(
+                  'points',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white54, fontSize: 9),
+                ),
+                const SizedBox(height: 9),
+                Text(_stats(u), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                _followButton(u),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ranking(Map<String, dynamic> u) {
+    final name = _name(u), image = (u['profile_pic'] ?? '').toString(), id = u['user_id'].toString();
+    final rank = u['rank'];
+    return InkWell(
+      onTap: () => _openProfile(id),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: panel,
+          border: Border.all(color: Colors.white12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 20,
+              child: Text(
+                '$rank',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            _avatar(name, image, 34, Colors.white12),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    _stats(u),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white54, fontSize: 10),
+                  ),
+                ],
+              ),
+            ),
+            _followButton(u),
+            Text('${u['score']}', style: const TextStyle(color: green, fontWeight: FontWeight.bold)),
+          ],
+        ),
       ),
     );
   }

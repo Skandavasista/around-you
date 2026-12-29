@@ -6,6 +6,7 @@ import 'package:around_you/pages/create_post/create_post_tags.dart';
 import 'package:around_you/pages/create_post/domain/create_post_cubit.dart';
 import 'package:around_you/pages/create_post/domain/create_post_state.dart';
 import 'package:around_you/pages/create_post/screen/meida_selection.dart';
+import 'package:around_you/pages/create_post/screen/around_you_share_form_screen.dart';
 import 'package:around_you/pages/create_post/screen/rating_widget.dart';
 import 'package:around_you/pages/google_maps/screen/google_map.dart';
 import 'package:around_you/pages/home/domain/home_cubit.dart';
@@ -17,7 +18,6 @@ import 'package:around_you/shared/extensions/common_extentions.dart';
 import 'package:around_you/shared/video_s.dart';
 import 'package:around_you/shared/widgets/app_crousal_with_indicator.dart';
 import 'package:around_you/shared/widgets/buttons/app_clickable.dart';
-import 'package:around_you/shared/widgets/buttons/custom_pop_button.dart';
 import 'package:around_you/shared/widgets/date_range_popup/domain/date_range_popup_cubit.dart';
 import 'package:around_you/shared/widgets/date_range_popup/presentation/date_range.dart';
 import 'package:around_you/shared/widgets/dropdown/app_dropdown.dart';
@@ -119,6 +119,19 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   bool _manualAddressGeocodeLoading = false;
   late final String _googleMapsApiKey;
 
+  AroundShareType? get _modernEditType {
+    final p = widget.parms;
+    if (p == null || !p.isEdit || p.isOrganization || p.isBlogger ||
+        !['user', 'users'].contains(p.userType.toLowerCase())) return null;
+    if (p.isEmotionalTag || p.postType == 4) return AroundShareType.memory;
+    return switch (p.postType) {
+      1 => AroundShareType.post,
+      2 || 3 => AroundShareType.help,
+      5 => AroundShareType.whatsNew,
+      _ => null,
+    };
+  }
+
   @override
   void initState() {
     super.initState();
@@ -127,6 +140,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     _manualAddressController = TextEditingController();
     _googleMapsApiKey = dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
     createPostCubit = context.read<CreatePostCubit>();
+    if (_modernEditType != null) return;
     createPostCubit.reset();
     createPostCubit.onIsEditChanged(widget.parms?.isEdit ?? false);
     if (widget.parms?.isEdit == true) {
@@ -221,6 +235,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     'Rentals',
     'Drop A Memory',
     'Local Events',
+    "What's New",
   ];
   final blogger = [
     'Restaurant and Hotel',
@@ -251,6 +266,30 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   ];
   @override
   Widget build(BuildContext context) {
+    final editType = _modernEditType;
+    if (editType != null) {
+      final p = widget.parms!;
+      final home = context.read<HomeCubit>();
+      final profileCubit = context.read<ProfileCubit>();
+      final profile = home.state.userProfileModel?.profile?.firstOrNull;
+      final location = p.latlong;
+      return AroundYouShareFormScreen(
+        type: editType,
+        username: profile?.username ?? 'You',
+        profileImageUrl: profile?.profilePic,
+        editPostId: p.posrId,
+        initialCaption: p.caption,
+        existingMedia: p.media,
+        initialPostType: p.postType,
+        initialSubType: p.subPostType,
+        initialStatus: p.status,
+        initialLocation: location.latitude == 0 && location.longitude == 0 ? null : location,
+        onUpdated: () {
+          profileCubit.getUserProfileById(userId: p.userId);
+          home.refreshAfterPostEdit();
+        },
+      );
+    }
     final isDark = context.isDarkMode;
     return BlocListener<CreatePostCubit, CreatePostState>(
       listener: (context, state) {
@@ -305,6 +344,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                           (isEditPost &&
                               !(widget.parms?.isEmotionalTag ?? false) &&
                               widget.parms?.postType == 1));
+                  final isWhatsNew = !isEditPost &&
+                      state.userType == UserType.user &&
+                      state.selectedCategory.value == "What's New";
                   final shouldShowLocationSection =
                       !isRegularUserPost &&
                       // Blogger post creation/edit: show map area.
@@ -384,6 +426,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                               onTap: () {
                                 if (state.userType == UserType.user) {
                                   switch (state.selectedCategory.value) {
+                                    case "What's New":
+                                      createPostCubit.postWhatsNew(
+                                        showLocation: state.showLocation,
+                                      );
+                                      break;
                                     case 'Regular':
                                       {
                                         createPostCubit.postUserRegularPost(
@@ -485,58 +532,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 children: [
                                   BlocBuilder<HomeCubit, HomeState>(
                                     builder: (context, state) {
-                                      if (state
-                                                  .userProfileModel
-                                                  ?.profile
-                                                  ?.firstOrNull
-                                                  ?.profilePic
-                                                  ?.isNotEmpty ==
-                                              true ||
-                                          state
-                                                  .organizationProfileModel
-                                                  ?.profile
-                                                  ?.firstOrNull
-                                                  ?.profilePic
-                                                  ?.isNotEmpty ==
-                                              true ||
-                                          state
-                                                  .bloggersProfileModel
-                                                  ?.profile
-                                                  .firstOrNull
-                                                  ?.profilePic
-                                                  ?.isNotEmpty ==
-                                              true) {
-                                        return ClipRRect(
-                                          borderRadius: BorderRadius.circular(
-                                            50.radiusMultiplier,
-                                          ),
-                                          child: ImageLoader.cachedNetworkImage(
-                                            state
-                                                    .userProfileModel
-                                                    ?.profile
-                                                    ?.firstOrNull
-                                                    ?.profilePic ??
-                                                state
-                                                    .organizationProfileModel
-                                                    ?.profile
-                                                    ?.firstOrNull
-                                                    ?.profilePic ??
-                                                state
-                                                    .bloggersProfileModel
-                                                    ?.profile
-                                                    .firstOrNull
-                                                    ?.profilePic ??
-                                                "",
-                                            width: 48.widthMultiplier,
-                                            height: 48.heightMultiplier,
-                                            fit: BoxFit.cover,
-                                          ),
-                                        );
-                                      }
-                                      return ImageLoader.asset(
-                                        ImagePath.logo,
-                                        width: 40.widthMultiplier,
-                                      );
+                                      return ClipOval(child: ImageLoader.profileAvatar(state.userType == UserType.organization ? state.organizationProfileModel?.profile?.firstOrNull?.profilePic : state.userType == UserType.blogger ? state.bloggersProfileModel?.profile.firstOrNull?.profilePic : state.userProfileModel?.profile?.firstOrNull?.profilePic, width: 48.widthMultiplier, height: 48.heightMultiplier));
                                     },
                                   ),
                                   8.toHorizontalSizedBox,
@@ -566,52 +562,49 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                           );
                                         },
                                       ),
-                                      Row(
-                                        children: [
-                                          ImageLoader.assetSvg(
-                                            ImagePath.globe,
-                                            width: 18.widthMultiplier,
-                                            height: 18.heightMultiplier,
-                                          ),
-                                          4.toHorizontalSizedBox,
-                                          Text(
-                                            state.visibility == 2
-                                                ? "Local"
-                                                : "Public",
-                                            style: CustomTextStyle.body4R()
-                                                .copyWith(fontSize: 12),
-                                          ),
-                                          if (state.selectedCategory.value ==
-                                              'Regular')
-                                            AppClickable(
-                                              onPressed: () {},
-                                              child: CustomPopupMenuButton(
-                                                callback: (dynamic value) {
-                                                  if (value ==
-                                                      'Public Visibility') {
-                                                    createPostCubit
-                                                        .onVisibilityChanged(1);
-                                                  } else if (value ==
-                                                      'Local Visibility') {
-                                                    createPostCubit
-                                                        .onVisibilityChanged(2);
-                                                  }
-                                                },
-                                                list: [
-                                                  'Public Visibility',
-                                                  'Local Visibility',
-                                                ],
-                                                child: Icon(
-                                                  Icons.edit,
-                                                  size: 18.imageSizeMultiplier,
-                                                  color:
-                                                      isDark
-                                                          ? AppColors.neutral08
-                                                          : AppColors.neutral04,
-                                                ),
+                                      Builder(
+                                        builder: (context) {
+                                          final canChange = state.selectedCategory.value == 'Regular';
+                                          final label = Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                state.visibility == 2 ? Icons.location_on_outlined : Icons.public,
+                                                size: 18.widthMultiplier,
+                                                color: isDark ? AppColors.neutral08 : AppColors.neutral04,
                                               ),
+                                              4.toHorizontalSizedBox,
+                                              Text(
+                                                state.visibility == 2 ? 'Local' : 'Public',
+                                                style: CustomTextStyle.body4R().copyWith(fontSize: 12),
+                                              ),
+                                              if (canChange)
+                                                Icon(Icons.keyboard_arrow_down, size: 18,
+                                                  color: isDark ? AppColors.neutral08 : AppColors.neutral04),
+                                            ],
+                                          );
+                                          if (!canChange) return label;
+                                          return PopupMenuButton<int>(
+                                            tooltip: 'Choose post visibility',
+                                            initialValue: state.visibility,
+                                            position: PopupMenuPosition.under,
+                                            onSelected: createPostCubit.onVisibilityChanged,
+                                            itemBuilder: (context) => const [
+                                              PopupMenuItem<int>(
+                                                value: 1,
+                                                child: Row(children: [Icon(Icons.public, size: 20), SizedBox(width: 10), Text('Public')]),
+                                              ),
+                                              PopupMenuItem<int>(
+                                                value: 2,
+                                                child: Row(children: [Icon(Icons.location_on_outlined, size: 20), SizedBox(width: 10), Text('Local')]),
+                                              ),
+                                            ],
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(vertical: 6),
+                                              child: label,
                                             ),
-                                        ],
+                                          );
+                                        },
                                       ),
                                     ],
                                   ),
@@ -1703,8 +1696,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                 16.toVerticalSizedBox,
                               ],
                               // Tags (Optional) - just above location
-                              if (widget.parms?.isEdit == false ||
-                                  widget.parms?.isEdit == null) ...[
+                              if (!isWhatsNew && !isEditPost) ...[
                                 Builder(
                                   builder: (context) {
                                     String currentCategory =
@@ -1925,6 +1917,20 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                       ],
                                     );
                                   },
+                                ),
+                              ],
+                              if (isWhatsNew) ...[
+                                Text(
+                                  'Your post category is automatically determined from your caption.',
+                                  style: CustomTextStyle.body4R(),
+                                ),
+                                SwitchListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text('Show location on post'),
+                                  subtitle: const Text('Coordinates are still sent for nearby discovery.'),
+                                  value: state.showLocation,
+                                  activeColor: AppColors.primary01,
+                                  onChanged: createPostCubit.onShowLocationChanged,
                                 ),
                               ],
                               if (shouldShowLocationSection)

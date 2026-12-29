@@ -27,6 +27,7 @@ class CreatePostState extends Equatable {
   final UserType userType;
   final bool containsAdultContent;
   final int visibility;
+  final bool showLocation;
   final LatLng? selectedLocation;
   final double prgressIndecator;
   final bool deleteAfter30Days;
@@ -70,6 +71,7 @@ class CreatePostState extends Equatable {
     required this.userType,
     required this.containsAdultContent,
     required this.visibility,
+    this.showLocation = false,
     this.selectedLocation,
     required this.prgressIndecator,
     required this.deleteAfter30Days,
@@ -109,6 +111,7 @@ class CreatePostState extends Equatable {
       userType: UserType.user,
       containsAdultContent: false,
       visibility: 1,
+      showLocation: false,
       selectedLocation: null,
       prgressIndecator: 0.0,
       deleteAfter30Days: false,
@@ -147,6 +150,7 @@ class CreatePostState extends Equatable {
     UserType? userType,
     bool? containsAdultContent,
     int? visibility,
+    bool? showLocation,
     LatLng? selectedLocation,
     double? prgressIndecator,
     bool? deleteAfter30Days,
@@ -190,6 +194,7 @@ class CreatePostState extends Equatable {
       userType: userType ?? this.userType,
       containsAdultContent: containsAdultContent ?? this.containsAdultContent,
       visibility: visibility ?? this.visibility,
+      showLocation: showLocation ?? this.showLocation,
       selectedLocation: selectedLocation ?? this.selectedLocation,
       prgressIndecator: prgressIndecator ?? this.prgressIndecator,
       deleteAfter30Days: deleteAfter30Days ?? this.deleteAfter30Days,
@@ -232,6 +237,7 @@ class CreatePostState extends Equatable {
     userType,
     containsAdultContent,
     visibility,
+    showLocation,
     selectedLocation,
     prgressIndecator,
     deleteAfter30Days,

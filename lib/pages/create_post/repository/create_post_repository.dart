@@ -63,6 +63,11 @@ class CreatePostRepository {
     String? postId,
     List<String>? aiTags,
   }) async {
+    if (!isEdit && (aiTags == null || aiTags.isEmpty)) {
+      return createSharePostV2(
+        mediaFiles: media_files, caption: caption, visibility: visibility,
+      );
+    }
     final body = {
       "media_files": media_files,
       "visibility": visibility,
@@ -291,5 +296,117 @@ class CreatePostRepository {
             ? dio.put(ApiRoute.createBlogPost, body: body)
             : dio.post(ApiRoute.createBlogPost, body: body);
     return response;
+  }
+
+  // V2 creation methods. Legacy methods remain available for tags and edits.
+  Future<dynamic> createSharePostV2({
+    required List<String> mediaFiles,
+    required String caption,
+    required int visibility,
+  }) async {
+    if (visibility != 1 && visibility != 2) {
+      throw ArgumentError.value(visibility, 'visibility');
+    }
+    return dio.post(ApiRoute.v2SharePost, body: {
+      'media_files': mediaFiles,
+      'caption': caption,
+      'visibility': visibility,
+    });
+  }
+
+  Future<dynamic> createWhatsNewV2({
+    required List<String> mediaFiles,
+    required String caption,
+    required double lat,
+    required double long,
+    required bool showLocation,
+  }) async {
+    return dio.post(ApiRoute.v2WhatsNew, body: {
+      'media_files': mediaFiles,
+      'caption': caption,
+      'latitude': lat.asApiCoordinate,
+      'longitude': long.asApiCoordinate,
+      'show_location': showLocation,
+    });
+  }
+
+  Future<dynamic> createNeedHelpV2({
+    required List<String> mediaFiles,
+    required String caption,
+    required double lat,
+    required double long,
+    required int postType,
+    required int status,
+    int? subEmergency,
+    required bool showLocation,
+  }) async {
+    if (postType != 2 && postType != 3) {
+      throw ArgumentError.value(postType, 'postType');
+    }
+    if (status < 1 || status > 3) {
+      throw ArgumentError.value(status, 'status');
+    }
+    if (postType == 3 && subEmergency != null) {
+      throw ArgumentError('Lost and Found cannot have subEmergency');
+    }
+    return dio.post(ApiRoute.v2NeedHelp, body: {
+      'media_files': mediaFiles,
+      'caption': caption,
+      'latitude': lat.asApiCoordinate,
+      'longitude': long.asApiCoordinate,
+      'post_type': postType,
+      'status': status,
+      if (subEmergency != null) 'sub_emergency': subEmergency,
+      'show_location': showLocation,
+    });
+  }
+
+  Future<dynamic> createMemoryV2({
+    required List<String> mediaFiles,
+    required String caption,
+    required double lat,
+    required double long,
+    int? emotionalTag,
+    required bool showLocation,
+  }) async {
+    return dio.post(ApiRoute.v2Memory, body: {
+      'media_files': mediaFiles,
+      'caption': caption,
+      'latitude': lat.asApiCoordinate,
+      'longitude': long.asApiCoordinate,
+      if (emotionalTag != null) 'emotional_tag': emotionalTag,
+      'show_location': showLocation,
+    });
+  }
+
+  Future<dynamic> createOrganizationPostV2({
+    required List<String> mediaFiles,
+    required String caption,
+    double? lat,
+    double? long,
+    String? startTime,
+    String? closeTime,
+    String? propertyStatus,
+    required bool showLocation,
+  }) async {
+    if ((lat == null) != (long == null)) {
+      throw ArgumentError('Both coordinates must be provided together');
+    }
+    final from = (startTime?.isNotEmpty ?? false) ? startTime : null;
+    final to = (closeTime?.isNotEmpty ?? false) ? closeTime : null;
+    if ((from == null) != (to == null)) {
+      throw ArgumentError('Both offer dates must be provided together');
+    }
+    return dio.post(ApiRoute.v2OrganizationPost, body: {
+      'media_files': mediaFiles,
+      'caption': caption,
+      if (lat != null) 'latitude': lat.asApiCoordinate,
+      if (long != null) 'longitude': long.asApiCoordinate,
+      'from_time': from,
+      'to_time': to,
+      if (propertyStatus != null && propertyStatus.isNotEmpty)
+        'property_status': propertyStatus,
+      'show_location': showLocation,
+    });
   }
 }

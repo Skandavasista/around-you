@@ -22,19 +22,26 @@ class NotificationModel {
   });
 
   factory NotificationModel.fromDoc(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
-
+    final raw = doc.data();
+    final data = raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+    final value = data['timestamp'];
+    final timestamp = value is Timestamp
+        ? value.toDate()
+        : value is DateTime
+            ? value
+            : DateTime.tryParse(value is String ? value : '');
     return NotificationModel(
       id: doc.id,
-      title: data['title'] ?? "",
-      body: data['body'] ?? "",
-      postId: data['post_id'] ?? "",
-      postType: data['post_type'] ?? "",
-      notificationType: data['notificationType'] ?? "",
-      read: data['read'] ?? false,
-      timestamp: (data['timestamp'] as Timestamp).toDate(),
+      title: data['title']?.toString() ?? '',
+      body: (data['body'] ?? data['message'])?.toString() ?? '',
+      postId: (data['post_id'] ?? data['postId'])?.toString() ?? '',
+      postType: (data['post_type'] ?? data['postType'])?.toString() ?? '',
+      notificationType: (data['notificationType'] ?? data['notification_type'])?.toString() ?? '',
+      read: data['read'] == true,
+      timestamp: timestamp ?? DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
+
   NotificationModel copyWith({
     String? id,
     String? title,

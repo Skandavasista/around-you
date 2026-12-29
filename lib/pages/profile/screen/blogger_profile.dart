@@ -153,8 +153,7 @@ class _BloggerProfileProfileState extends State<BloggerProfileProfile> {
                       final post = state.userPostModel[index];
 
                       return VisibilityDetector(
-                        key: Key(
-                            'blogger_post_${post.postId ?? index}'),
+                        key: Key('blogger_post_${post.postId ?? index}'),
 
                         /// 👇 SAME AUTOPLAY LOGIC AS HOMESCREEN
                         onVisibilityChanged: (info) {

@@ -47,6 +47,7 @@ class HomeState extends Equatable {
   final int searchPage;
   final bool searchHasMore;
   final bool searchLoadingMore;
+  final ApiStatus exploreApiStatus;
 
   /// The query text the current [exploreResult]/page belong to. Used to drop a
   /// stale in-flight page whose query no longer matches the search box (live,
@@ -86,6 +87,15 @@ class HomeState extends Equatable {
   final ApiStatus postByIdApiStatus;
   final List<TravelNotification> travelNotification;
   final ApiStatus postCommentApiStatus;
+  final ApiStatus getCommentsApiStatus;
+  // Phase 8: independent comment and reply pagination.
+  final String commentsNextCursor;
+  final bool hasMoreComments;
+  final bool isLoadingMoreComments;
+  final Map<String, String> replyNextCursors;
+  final Map<String, bool> replyHasMore;
+  final Set<String> loadingReplyIds;
+
 
   /// Id of the post currently being deleted (null when no delete is running).
   /// Used to swap the post's "more" menu for a loader and block re-taps.
@@ -93,6 +103,7 @@ class HomeState extends Equatable {
 
   /// Property status filter when categoryIndex == 5 (Rentals): 0=All, 1=Available, 2=Rented, 3=Sold.
   final int propertyStatusIndex;
+  final int foodPlaceTypeIndex;
   /// Organization account: from GET /orgs/get_verified_status (`is_verified`).
   final bool? orgIsVerified;
   final ApiStatus orgVerifiedApiStatus;
@@ -132,6 +143,7 @@ class HomeState extends Equatable {
     this.searchPage = 0,
     this.searchHasMore = false,
     this.searchLoadingMore = false,
+    this.exploreApiStatus = ApiStatus.int,
     this.searchQuery = '',
     this.organizationProfileModel,
     this.bloggersProfileModel,
@@ -156,8 +168,17 @@ class HomeState extends Equatable {
     required this.postByIdApiStatus,
     required this.travelNotification,
     required this.postCommentApiStatus,
+    this.getCommentsApiStatus = ApiStatus.int,
+    this.commentsNextCursor = '',
+    this.hasMoreComments = false,
+    this.isLoadingMoreComments = false,
+    this.replyNextCursors = const {},
+    this.replyHasMore = const {},
+    this.loadingReplyIds = const {},
+
     this.deletingPostId,
     this.propertyStatusIndex = 0,
+    this.foodPlaceTypeIndex = 0,
     this.orgIsVerified,
     required this.orgVerifiedApiStatus,
     this.blogIsVerified,
@@ -256,6 +277,7 @@ class HomeState extends Equatable {
     int? searchPage,
     bool? searchHasMore,
     bool? searchLoadingMore,
+    ApiStatus? exploreApiStatus,
     String? searchQuery,
     OrganizationProfileModel? organizationProfileModel,
     BloggersProfileResponse? bloggersProfileModel,
@@ -269,6 +291,7 @@ class HomeState extends Equatable {
     String? selectedDateRange,
     ApiStatus? getUserType,
     LatLng? travelModeLatLong,
+    bool clearTravelModeLatLong = false,
     String? commentHint,
     bool? showSendButton,
     List<NotificationModel>? notifications,
@@ -281,9 +304,18 @@ class HomeState extends Equatable {
     ApiStatus? postByIdApiStatus,
     List<TravelNotification>? travelNotification,
     ApiStatus? postCommentApiStatus,
+    ApiStatus? getCommentsApiStatus,
+    String? commentsNextCursor,
+    bool? hasMoreComments,
+    bool? isLoadingMoreComments,
+    Map<String, String>? replyNextCursors,
+    Map<String, bool>? replyHasMore,
+    Set<String>? loadingReplyIds,
+
     String? deletingPostId,
     bool clearDeletingPostId = false,
     int? propertyStatusIndex,
+    int? foodPlaceTypeIndex,
     bool? orgIsVerified,
     ApiStatus? orgVerifiedApiStatus,
     bool? blogIsVerified,
@@ -323,6 +355,7 @@ class HomeState extends Equatable {
       searchPage: searchPage ?? this.searchPage,
       searchHasMore: searchHasMore ?? this.searchHasMore,
       searchLoadingMore: searchLoadingMore ?? this.searchLoadingMore,
+      exploreApiStatus: exploreApiStatus ?? this.exploreApiStatus,
       searchQuery: searchQuery ?? this.searchQuery,
       organizationProfileModel:
           organizationProfileModel ?? this.organizationProfileModel,
@@ -335,7 +368,9 @@ class HomeState extends Equatable {
       turnedOnTravelMode: turnedOnTravelMode ?? this.turnedOnTravelMode,
       selectedDateRange: selectedDateRange ?? this.selectedDateRange,
       getUserType: getUserType ?? this.getUserType,
-      travelModeLatLong: travelModeLatLong ?? this.travelModeLatLong,
+      travelModeLatLong: clearTravelModeLatLong
+          ? null
+          : (travelModeLatLong ?? this.travelModeLatLong),
       commentHint: commentHint ?? this.commentHint,
       showSendButton: showSendButton ?? this.showSendButton,
       notificationApiStatus:
@@ -351,9 +386,18 @@ class HomeState extends Equatable {
       postByIdApiStatus: postByIdApiStatus ?? this.postByIdApiStatus,
       travelNotification: travelNotification ?? this.travelNotification,
       postCommentApiStatus: postCommentApiStatus ?? this.postCommentApiStatus,
+      getCommentsApiStatus: getCommentsApiStatus ?? this.getCommentsApiStatus,
+      commentsNextCursor: commentsNextCursor ?? this.commentsNextCursor,
+      hasMoreComments: hasMoreComments ?? this.hasMoreComments,
+      isLoadingMoreComments: isLoadingMoreComments ?? this.isLoadingMoreComments,
+      replyNextCursors: replyNextCursors ?? this.replyNextCursors,
+      replyHasMore: replyHasMore ?? this.replyHasMore,
+      loadingReplyIds: loadingReplyIds ?? this.loadingReplyIds,
+
       deletingPostId:
           clearDeletingPostId ? null : (deletingPostId ?? this.deletingPostId),
       propertyStatusIndex: propertyStatusIndex ?? this.propertyStatusIndex,
+      foodPlaceTypeIndex: foodPlaceTypeIndex ?? this.foodPlaceTypeIndex,
       orgIsVerified: orgIsVerified ?? this.orgIsVerified,
       orgVerifiedApiStatus: orgVerifiedApiStatus ?? this.orgVerifiedApiStatus,
       blogIsVerified: blogIsVerified ?? this.blogIsVerified,
@@ -396,6 +440,7 @@ class HomeState extends Equatable {
     searchPage,
     searchHasMore,
     searchLoadingMore,
+    exploreApiStatus,
     searchQuery,
     organizationProfileModel,
     bloggersProfileModel,
@@ -420,8 +465,17 @@ class HomeState extends Equatable {
     postByIdApiStatus,
     travelNotification,
     postCommentApiStatus,
+    getCommentsApiStatus,
+    commentsNextCursor,
+    hasMoreComments,
+    isLoadingMoreComments,
+    replyNextCursors,
+    replyHasMore,
+    loadingReplyIds,
+
     deletingPostId,
     propertyStatusIndex,
+    foodPlaceTypeIndex,
     orgIsVerified,
     orgVerifiedApiStatus,
     blogIsVerified,

@@ -3,29 +3,32 @@ import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
-    // START: FlutterFire Configuration
+
+    // Firebase configuration
     id("com.google.gms.google-services")
-    // END: FlutterFire Configuration
+
     id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+
+    // Flutter Gradle plugin must be applied after Android and Kotlin.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Signing credentials live in android/key.properties, which is git-ignored and
-// never committed. Absent (CI without secrets, a fresh clone), the release
-// build falls back to debug signing so `flutter run --release` still works —
-// but such a build CANNOT be uploaded to Play.
+// Load release signing credentials if available.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
+
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    keystoreProperties.load(
+        FileInputStream(keystorePropertiesFile)
+    )
 }
 
 android {
     namespace = "com.arounds.you"
+
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
-    compileSdk = flutter.compileSdkVersion
+
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -36,38 +39,36 @@ android {
         jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
-defaultConfig {
-    applicationId = "com.arounds.you"
+    defaultConfig {
+        applicationId = "com.arounds.you"
 
-    minSdk = flutter.minSdkVersion
-    targetSdk = flutter.targetSdkVersion
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
 
-    versionCode = flutter.versionCode
-    versionName = flutter.versionName
-
-    ndkVersion = "27.0.12077973"
-}
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
 
     signingConfigs {
         create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String?
             keyPassword = keystoreProperties["keyPassword"] as String?
-            storeFile = (keystoreProperties["storeFile"] as String?)?.let { file(it) }
-            storePassword = keystoreProperties["storePassword"] as String?
+
+            storeFile =
+                (keystoreProperties["storeFile"] as String?)
+                    ?.let { file(it) }
+
+            storePassword =
+                keystoreProperties["storePassword"] as String?
         }
     }
 
     buildTypes {
-        release {
-            // Falls back to debug signing only when key.properties is missing,
-            // so a developer without the keystore can still build and run.
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
-        }
+    release {
+        // Google Play Store release requires upload signing.
+        signingConfig = signingConfigs.getByName("release")
     }
+}
 }
 
 flutter {

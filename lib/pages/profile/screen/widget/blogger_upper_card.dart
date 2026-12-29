@@ -31,7 +31,7 @@ class BloggerProfileUpperCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(
                           100.radiusMultiplier,
                         ),
-                        child: ImageLoader.cachedNetworkImage(
+                        child: ImageLoader.profileAvatar(
                           state.bloggerProfile.firstOrNull?.profilePic ?? '',
                           width: 80.widthMultiplier,
                           height: 80.widthMultiplier,

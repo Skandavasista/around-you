@@ -108,7 +108,9 @@ class _BloggerFollowedByUserState extends State<BloggerFollowedByUser> {
                 // Footer loader while the next page is being fetched.
                 if (index >= followers.length) {
                   return Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16.heightMultiplier),
+                    padding: EdgeInsets.symmetric(
+                      vertical: 16.heightMultiplier,
+                    ),
                     child: const Center(child: CircularProgressIndicator()),
                   );
                 }
@@ -159,7 +161,7 @@ class _BloggerFollowedByUserState extends State<BloggerFollowedByUser> {
                   height: avatarSize,
                   fit: BoxFit.cover,
                 )
-                : ImageLoader.cachedNetworkImage(
+                : ImageLoader.profileAvatar(
                   profileImage,
                   width: avatarSize,
                   height: avatarSize,

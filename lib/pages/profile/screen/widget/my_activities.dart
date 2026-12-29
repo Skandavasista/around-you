@@ -26,13 +26,13 @@ class _MyActivitiesState extends State<MyActivities>
   List<String> tabList = [];
   bool isTraveledMode = false;
   late final ProfileCubit profileCubit;
+
   @override
   void initState() {
     super.initState();
     tabList = [
-      "Sales and Offers",
+      "Organization",
       LocaleKeys.user.tr(),
-      LocaleKeys.blogger.tr(),
     ];
     _tabController = TabController(
       length: tabList.length,
@@ -41,13 +41,13 @@ class _MyActivitiesState extends State<MyActivities>
     );
     profileCubit = context.read<ProfileCubit>();
     profileCubit.clearData();
-    // profileCubit.updatePost();
     profileCubit.getUserSavePost();
-    // context.read<BottomNavigationCubit>().setAppNavigationBarIndex(0);
-    // context.read<HomeCubit>().onChangeSecondaryUserType(
-    //   userType: UserType.user,
-    //   isUserProfileNeedToCall: false,
-    // );
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   @override
@@ -73,9 +73,6 @@ class _MyActivitiesState extends State<MyActivities>
           ),
         ),
         body: SafeArea(
-          // Bottom inset only: keeps anything pinned to the bottom - a Continue
-          // button, an input bar, a sign-in link - clear of the system navigation
-          // bar. top is false because the top inset is already handled.
           top: false,
           child: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, state) {
@@ -159,23 +156,14 @@ class _MyActivitiesState extends State<MyActivities>
                     child: TabBarView(
                       physics: const NeverScrollableScrollPhysics(),
                       controller: _tabController,
-                      children: [
-                        state.postType == 0
+                      children: List.generate(
+                        tabList.length,
+                        (index) => state.postType == 0
                             ? SavedPost()
                             : state.postType == 1
-                            ? VotedPost()
-                            : PostComment(),
-                        state.postType == 0
-                            ? SavedPost()
-                            : state.postType == 1
-                            ? VotedPost()
-                            : PostComment(),
-                        state.postType == 0
-                            ? SavedPost()
-                            : state.postType == 1
-                            ? VotedPost()
-                            : PostComment(),
-                      ],
+                                ? VotedPost()
+                                : PostComment(),
+                      ),
                     ),
                   ),
                 ],

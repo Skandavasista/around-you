@@ -582,11 +582,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
     emit(state.copyWith(adultContentApiStatus: ApiStatus.loading));
     try {
       final response = await createPostRepository.checkAdultContent(url);
+      if (response['Adult_Content'] is! bool) {
+        throw StateError('Invalid media moderation response');
+      }
 
       emit(
         state.copyWith(
           adultContentApiStatus: ApiStatus.success,
-          containsAdultContent: response['Adult_Content'] ?? false,
+          containsAdultContent: state.adultContent.any((item) => item.values.contains(true)) || response['Adult_Content'] == true,
           prgressIndecator: 1,
           createPostApiStatus: ApiStatus.success,
         ),
@@ -616,7 +619,8 @@ class CreatePostCubit extends Cubit<CreatePostState> {
         ),
       );
     } catch (e) {
-      emit(state.copyWith(adultContentApiStatus: ApiStatus.failed));
+      emit(state.copyWith(adultContentApiStatus: ApiStatus.failed, createPostApiStatus: ApiStatus.failed));
+      rethrow;
     }
   }
 
@@ -626,6 +630,10 @@ class CreatePostCubit extends Cubit<CreatePostState> {
         selectedIntrest: state.selectedIntrest.copyWith(value: value),
       ),
     );
+  }
+
+  void onShowLocationChanged(bool value) {
+    emit(state.copyWith(showLocation: value));
   }
 
   void onSelectedCategoryChanged(String value, int index) {
@@ -703,6 +711,11 @@ class CreatePostCubit extends Cubit<CreatePostState> {
         return false;
       }
     }
+    if (!state.isEdit && state.selectedFiles.asMap().keys.any((index) =>
+        !state.adultContent.any((item) => item.containsKey('$index') && item['url'] is String && (item['url'] as String).isNotEmpty))) {
+      AppSnackBar.show(text: 'Some media could not be checked. Remove and select it again.');
+      return false;
+    }
     if (hasTrue) {
       AppSnackBar.show(text: "Please Remove Adult Content");
       return false;
@@ -751,9 +764,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           log(e.getErrorMessage ?? '');
           if (e.getErrorMessage?.contains('Adult') == true) {
@@ -767,6 +785,164 @@ class CreatePostCubit extends Cubit<CreatePostState> {
         }
       }
     }
+  }
+
+  /// New creation-only flow. Existing category submissions remain unchanged.
+  Future<void> postWhatsNew({required bool showLocation}) async {
+    if (state.isEdit || state.createPostApiStatus == ApiStatus.loading) return;
+    if (!regularPostValidation || isMediaUploading) return;
+    if (state.selectedTags.isNotEmpty) {
+      AppSnackBar.show(text: 'What’s New uses automatic classification. Please clear selected tags first.');
+      return;
+    }
+    final location = state.selectedLocation;
+    if (location == null) {
+      AppSnackBar.show(text: 'Please Select the location');
+      return;
+    }
+    final caption = state.captionController.value.text.trim();
+    final media = state.adultContent.map((item) => item['url']).whereType<String>().where((url) => url.isNotEmpty).toList();
+    if (media.length < state.selectedFiles.length) {
+      AppSnackBar.show(text: 'Please finish uploading all media');
+      return;
+    }
+    if (caption.isEmpty && media.isEmpty) {
+      AppSnackBar.show(text: 'Please add a caption or media');
+      return;
+    }
+    if (state.containsAdultContent) {
+      AdultContentPop.show(context: navigatorKey.currentContext!, isCaption: false, isComment: false);
+      return;
+    }
+    emit(state.copyWith(createPostApiStatus: ApiStatus.loading));
+    try {
+      await createPostRepository.createWhatsNewV2(
+        mediaFiles: media,
+        caption: caption,
+        lat: location.latitude,
+        long: location.longitude,
+        showLocation: showLocation,
+      );
+    } catch (e) {
+      log(e.getErrorMessage ?? '');
+      if (e.getErrorMessage?.contains('Adult') == true) {
+        AdultContentPop.show(context: navigatorKey.currentContext!, isCaption: true, isComment: false);
+      }
+      emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      AppSnackBar.show(text: 'Could not create post. Please check your feed before retrying.');
+      return;
+    }
+    emit(state.copyWith(createPostApiStatus: ApiStatus.success, redirectToHome: true, selectedFiles: [], editSelectedPost: []));
+    reset();
+    AppRoutes.appRouter.pop();
+    AppSnackBar.show(text: 'Post has been created successfully');
+    navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(isUserProfileNeedToCall: false);
+  }
+
+  Future<void> postNeedHelp({required bool showLocation, required int postType, required int status, int? subEmergency}) async {
+    if (state.isEdit || state.createPostApiStatus == ApiStatus.loading) return;
+    if (!regularPostValidation || isMediaUploading) return;
+    if (state.selectedTags.isNotEmpty) {
+      AppSnackBar.show(text: 'Need Help V2 does not support manual tags. Please clear selected tags first.');
+      return;
+    }
+    final location = state.selectedLocation;
+    if (location == null) {
+      AppSnackBar.show(text: 'Please Select the location');
+      return;
+    }
+    final caption = state.captionController.value.text.trim();
+    final media = state.adultContent.map((item) => item['url']).whereType<String>().where((url) => url.isNotEmpty).toList();
+    if (media.length < state.selectedFiles.length) {
+      AppSnackBar.show(text: 'Please finish uploading all media');
+      return;
+    }
+    if (caption.isEmpty && media.isEmpty) {
+      AppSnackBar.show(text: 'Please add a caption or media');
+      return;
+    }
+    if (state.containsAdultContent) {
+      AdultContentPop.show(context: navigatorKey.currentContext!, isCaption: false, isComment: false);
+      return;
+    }
+    emit(state.copyWith(createPostApiStatus: ApiStatus.loading));
+    try {
+      await createPostRepository.createNeedHelpV2(
+        postType: postType,
+        status: status,
+        subEmergency: subEmergency,
+        mediaFiles: media,
+        caption: caption,
+        lat: location.latitude,
+        long: location.longitude,
+        showLocation: showLocation,
+      );
+    } catch (e) {
+      log(e.getErrorMessage ?? '');
+      if (e.getErrorMessage?.contains('Adult') == true) {
+        AdultContentPop.show(context: navigatorKey.currentContext!, isCaption: true, isComment: false);
+      }
+      emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      AppSnackBar.show(text: 'Could not create post. Please check your feed before retrying.');
+      return;
+    }
+    emit(state.copyWith(createPostApiStatus: ApiStatus.success, redirectToHome: true, selectedFiles: [], editSelectedPost: []));
+    reset();
+    AppRoutes.appRouter.pop();
+    AppSnackBar.show(text: 'Post has been created successfully');
+    navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(isUserProfileNeedToCall: false);
+  }
+
+  Future<void> postMemoryV2({required bool showLocation, int? emotionalTag}) async {
+    if (state.isEdit || state.createPostApiStatus == ApiStatus.loading) return;
+    if (!regularPostValidation || isMediaUploading) return;
+    if (state.selectedTags.isNotEmpty) {
+      AppSnackBar.show(text: 'Memory V2 does not support manual tags. Please clear selected tags first.');
+      return;
+    }
+    final location = state.selectedLocation;
+    if (location == null) {
+      AppSnackBar.show(text: 'Please Select the location');
+      return;
+    }
+    final caption = state.captionController.value.text.trim();
+    final media = state.adultContent.map((item) => item['url']).whereType<String>().where((url) => url.isNotEmpty).toList();
+    if (media.length < state.selectedFiles.length) {
+      AppSnackBar.show(text: 'Please finish uploading all media');
+      return;
+    }
+    if (caption.isEmpty && media.isEmpty) {
+      AppSnackBar.show(text: 'Please add a caption or media');
+      return;
+    }
+    if (state.containsAdultContent) {
+      AdultContentPop.show(context: navigatorKey.currentContext!, isCaption: false, isComment: false);
+      return;
+    }
+    emit(state.copyWith(createPostApiStatus: ApiStatus.loading));
+    try {
+      await createPostRepository.createMemoryV2(
+        emotionalTag: emotionalTag,
+        mediaFiles: media,
+        caption: caption,
+        lat: location.latitude,
+        long: location.longitude,
+        showLocation: showLocation,
+      );
+    } catch (e) {
+      log(e.getErrorMessage ?? '');
+      if (e.getErrorMessage?.contains('Adult') == true) {
+        AdultContentPop.show(context: navigatorKey.currentContext!, isCaption: true, isComment: false);
+      }
+      emit(state.copyWith(createPostApiStatus: ApiStatus.failed));
+      AppSnackBar.show(text: 'Could not create post. Please check your feed before retrying.');
+      return;
+    }
+    emit(state.copyWith(createPostApiStatus: ApiStatus.success, redirectToHome: true, selectedFiles: [], editSelectedPost: []));
+    reset();
+    AppRoutes.appRouter.pop();
+    AppSnackBar.show(text: 'Post has been created successfully');
+    navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(isUserProfileNeedToCall: false);
   }
 
   void clear() {
@@ -861,9 +1037,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           log(e.getErrorMessage ?? '');
           if (e.getErrorMessage?.contains('Adult') == true) {
@@ -960,9 +1141,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           log(e.getErrorMessage ?? '');
           if (e.getErrorMessage?.contains('Adult') == true) {
@@ -1053,9 +1239,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           log(e.getErrorMessage ?? '');
           if (e.getErrorMessage?.contains('Adult') == true) {
@@ -1153,9 +1344,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           if (e.getErrorMessage?.contains('Adult') == true) {
             AdultContentPop.show(
@@ -1248,9 +1444,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           if (e.getErrorMessage?.contains('Adult') == true) {
             AdultContentPop.show(
@@ -1530,9 +1731,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
         } catch (e) {
           if (e.getErrorMessage?.contains('Adult') == true) {
             AdultContentPop.show(
@@ -1650,9 +1856,14 @@ class CreatePostCubit extends Cubit<CreatePostState> {
           } else {
             AppSnackBar.show(text: "Post has been created successfully");
           }
-          navigatorKey.currentContext?.read<HomeCubit>().roleBasedAccess(
-            isUserProfileNeedToCall: false,
-          );
+          final home = navigatorKey.currentContext?.read<HomeCubit>();
+          if (home != null && !home.isClosed) {
+            if (isEdit) {
+              await home.refreshAfterPostEdit();
+            } else {
+              home.roleBasedAccess(isUserProfileNeedToCall: false);
+            }
+          }
           navigatorKey.currentContext
               ?.read<BottomNavigationCubit>()
               .setAppNavigationBarIndex(0);
@@ -2138,7 +2349,11 @@ class CreatePostCubit extends Cubit<CreatePostState> {
     if (index >= 0 && index < list.length) {
       list.removeAt(index);
     }
-    if (index >= 0 && index < list2.length) {
+    final removedRecords = state.adultContent.where((map) => map.containsKey('$index'));
+    if (!state.isEdit) {
+      final removedUrls = removedRecords.map((map) => map['url']).toSet();
+      list2.removeWhere(removedUrls.contains);
+    } else if (index >= 0 && index < list2.length) {
       list2.removeAt(index);
     }
     if (state.adultIndex == index) {
@@ -2158,14 +2373,17 @@ class CreatePostCubit extends Cubit<CreatePostState> {
       final value = oldMap[oldValueKey];
       final url = oldMap['url'];
 
-      updatedAdultContent.add({'$i': value, 'url': url});
+      final oldIndex = int.tryParse(oldValueKey) ?? i;
+      final newIndex = oldIndex > index ? oldIndex - 1 : oldIndex;
+      updatedAdultContent.add({'$newIndex': value, 'url': url});
     }
 
     emit(
       state.copyWith(
         selectedFiles: list,
         editSelectedPost: list2,
-        containsAdultContent: false,
+        containsAdultContent: updatedAdultContent.any((map) => map.values.contains(true)),
+        adultIndex: updatedAdultContent.where((map) => map.values.contains(true)).map((map) => int.tryParse(map.keys.firstWhere((key) => key != 'url', orElse: () => '-1')) ?? -1).fold<int>(-1, (previous, current) => previous == -1 ? current : previous),
         adultContent: updatedAdultContent,
       ),
     );

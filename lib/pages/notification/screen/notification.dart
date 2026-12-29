@@ -92,11 +92,19 @@ class _NotificationScreenState extends State<NotificationScreen>
 
     return PopScope(
       onPopInvoked: (didPop) {
-        final userType = context.read<HomeCubit>().state.backUserType;
-        context.read<HomeCubit>().onChangeSecondaryUserType(
-          userType: userType,
-          isUserProfileNeedToCall: false,
-        );
+        if (!didPop || _homeCubit.isClosed) return;
+
+        // Returning to Home must retain the active category and filter query.
+        // Resetting the secondary user type here would set categoryIndex to 0.
+        if (_homeCubit.state.userType == UserType.user) {
+          _homeCubit.refreshCurrentFeed();
+        } else {
+          // Preserve the existing organization/blogger return behavior.
+          _homeCubit.onChangeSecondaryUserType(
+            userType: _homeCubit.state.backUserType,
+            isUserProfileNeedToCall: false,
+          );
+        }
       },
       child: Scaffold(
         backgroundColor: isDark ? AppColors.neutral01 : AppColors.neutral09,
